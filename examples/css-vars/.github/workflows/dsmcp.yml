@@ -10,7 +10,7 @@ jobs:
           node-version: "20"
       - name: Validate design-system compliance
         run: |
-          npx --yes dsmcp validate .
+          npx --yes @shiroe_nguyen/dsmcp validate .
           code=$?
           if [ "$code" = "2" ]; then
             echo "[dsmcp] validate is a Phase-3 stub — skipping enforcement for now."

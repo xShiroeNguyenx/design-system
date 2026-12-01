@@ -34,6 +34,10 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { fg: "color.action.primary.fg", bg: "color.action.primary.bg" },
   { fg: "color.action.secondary.fg", bg: "color.action.secondary.bg" },
   { fg: "color.action.danger.fg", bg: "color.action.danger.bg" },
+  { fg: "color.status.success.fg", bg: "color.status.success.bg" },
+  { fg: "color.status.warning.fg", bg: "color.status.warning.bg" },
+  { fg: "color.status.info.fg", bg: "color.status.info.bg" },
+  { fg: "color.status.danger.fg", bg: "color.status.danger.bg" },
 ];
 
 /** Parse #rgb / #rrggbb / #rrggbbaa into [r,g,b] (0–255); throws otherwise. */

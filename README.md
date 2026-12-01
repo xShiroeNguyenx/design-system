@@ -19,8 +19,8 @@ the right mode, with no drift.
 > whether or not the AI cooperates). All logic lives in `src/engine/`; nothing
 > there imports the MCP SDK.
 
-Status: **v0.1.0 — feature-complete** (Phases 0–5, all 4 stacks). See
-[PLAN.md §0](PLAN.md) for the full scope and what's intentionally deferred.
+Status: **v0.2.0**. What changed: [CHANGELOG.md](CHANGELOG.md). Full scope and what is
+intentionally deferred: [PLAN.md §0](PLAN.md).
 
 ## Features
 
@@ -36,16 +36,24 @@ Status: **v0.1.0 — feature-complete** (Phases 0–5, all 4 stacks). See
   `rounded`, `humanist`, `slab`) switched **separately** from color via
   `[data-type]`. A pack repoints `--font-family-sans|mono`, so the whole UI
   follows with no component change. Two axes compose freely (mode × typeface).
-- **Validator** — `no-raw-color`, `single-mode-strategy`, `mode-completeness`,
-  `contrast-aa`, and the ⭐ flagship `interactive-completeness` (every
-  interactive element must define hover/active/focus-visible/disabled in every
-  mode). Structured findings + a compliance score + `suggest_fix`.
+- **Validator** — errors: `no-raw-color`, `mode-completeness`, `contrast-aa`,
+  and the ⭐ flagship `interactive-completeness` (every interactive element must
+  define hover/active/focus-visible/disabled in every mode). Warnings:
+  `no-raw-spacing`, `no-raw-radius`, `no-raw-shadow`, `no-raw-font`,
+  `single-mode-strategy`. Structured findings + a compliance score +
+  `suggest_fix`, which maps a raw color or on-scale length to its exact token.
+- **13 governed components** — `button`, `input`, `card`, `badge`, `alert`,
+  `select`, `checkbox`, `switch`, `tabs`, `modal`, `tooltip`, `table`, `link`.
+  Each ships its token bindings, required states and a copy-ready blueprint.
+- **Your own theme** — every command and MCP tool governs the project's active
+  theme, not just the bundled one (see [Your own theme](#your-own-theme)).
 - **4 target stacks** — CSS variables, Tailwind, vanilla CSS, and Flutter. Rules
   are stack-aware, so each stack only runs the rules that apply to it.
 - **Scaffolding & adoption** — `scaffold_theme` emits tokens + governed
   components + mode/typeface switchers + adoption artifacts
   (`CLAUDE.md` / `.cursorrules` / pre-commit / GitHub Action / Stop-hook).
-  `generate_demo` builds a living showcase of every token across every axis.
+  `generate_demo` builds a showcase site: mode gallery, a real validator run,
+  component specimens, and every token with live per-mode contrast ratios.
 
 ## Install
 
@@ -58,7 +66,7 @@ npx @shiroe_nguyen/dsmcp doctor
 ## Quickstart (CLI)
 
 ```bash
-dsmcp doctor                              # self-check the bundled theme (all modes resolve + contrast)
+dsmcp doctor                              # check the active theme (tokens, contrast, component coverage)
 dsmcp scaffold --out ./app --stack css-vars   # tokens + components + switchers + adoption files
 dsmcp demo --out ./app/demo               # generate the living showcase
 dsmcp validate ./app                      # exit 1 if any error → fails commits / CI
@@ -66,7 +74,45 @@ dsmcp report ./app --json                 # compliance report (always exit 0; CI
 ```
 
 Other lookups: `dsmcp contract --stack css-vars`, `dsmcp list-tokens --category color`,
-`dsmcp resolve color.bg.default --mode dark`, `dsmcp component button`.
+`dsmcp resolve color.bg.default --mode dark`, `dsmcp component` (lists them),
+`dsmcp component switch`.
+
+`validate` and `report` take `--stack <css-vars|tailwind|vanilla|flutter>`. Without
+it they use `"stack"` from the directory's `theme-governance.config.json` (written
+by `scaffold`), then fall back to `css-vars`.
+
+## Your own theme
+
+```bash
+dsmcp theme-init --out ./design/theme   # copy the default theme as editable JSON
+dsmcp doctor                            # check it: tokens, contrast, component coverage
+```
+
+`theme-init` writes `manifest.json` plus the token files, and creates
+`theme-governance.config.json` pointing at them (if the config already exists it is
+left alone and the line to add is printed). From then on the CLI and the MCP server
+use that theme. The active theme is chosen in this order:
+
+1. `--theme <dir>` (on a CLI command, or on the `dsmcp-mcp` server command),
+2. the `DSMCP_THEME` environment variable,
+3. `"theme"` in `theme-governance.config.json`,
+4. the bundled default.
+
+The same config tunes the rules:
+
+```json
+{
+  "stack": "css-vars",
+  "theme": "./design/theme",
+  "rules": { "severityOverrides": { "no-raw-spacing": "error", "no-raw-shadow": "off" } }
+}
+```
+
+A config that exists but is broken (invalid JSON, unknown stack, missing theme
+directory) is an error with the reason — it never falls back silently.
+
+To skip one line, put `/* dsmcp-ignore <rule-id>: <reason> */` before the declaration
+or its rule.
 
 ## Use as an MCP server
 
@@ -100,7 +146,15 @@ shell), so the scoped name needs no quoting — copy as-is:**
 
 **11 tools**: `get_contract`, `list_tokens`, `resolve_token`,
 `get_component_spec`, `scaffold_theme`, `generate_demo`, `validate_code`,
-`validate_project`, `suggest_fix`, `import_theme`, `register_theme`.
+`validate_project`, `suggest_fix`, `import_theme`, `register_theme`. Each declares
+whether it is read-only (only `scaffold_theme` and `generate_demo` write files) and
+returns typed `structuredContent` next to the text.
+
+**Resources**: `dsmcp://contract/<stack>`, `dsmcp://tokens`, `dsmcp://rules`,
+`dsmcp://components`. **Prompts**: `build-ui`, `fix-violations`.
+
+To serve your own theme, add `"--theme", "./design/theme"` to the args, or keep a
+`theme-governance.config.json` in the directory the client starts the server in.
 
 ## Use as a library
 
@@ -116,8 +170,9 @@ console.log(report.score, report.findings);
 
 **▶ Live: https://xshiroenguyenx.github.io/design-system/**
 
-The page renders every token and governed component across **all 18 modes × 6
-typefaces**, with two independent live switchers. It is auto-deployed to GitHub
+The site leads with a mode gallery and a real validator run, then documents every
+governed component and token across **all 18 modes × 6 typefaces**. It is built from
+tokens only and scores 100/100 against its own rules. It is auto-deployed to GitHub
 Pages on every push to `main` (see [`.github/workflows/demo.yml`](.github/workflows/demo.yml)).
 
 Generate it yourself anytime:
@@ -127,11 +182,16 @@ dsmcp demo --out ./demo
 npx serve ./demo        # or any static server, then open the printed URL
 ```
 
+By default the site documents the active theme. `--landing` adds dsmcp's own product
+sections and `--listing-badge` its MCP listing card; both are off unless asked for,
+and are what the live demo uses.
+
 ## Develop
 
 ```bash
 npm install
-npm test     # build + MCP stdio smoke (11 tools) + scaffold/typeface + validator + importer
+npm test          # build + MCP stdio smoke + scaffold/demo + validator + importer + project/rules
+npm run examples  # regenerate examples/ after changing tokens, components or generators
 ```
 
 The compiled CLI is `node dist/cli.js <cmd>` (same commands as `dsmcp <cmd>`).
@@ -146,6 +206,7 @@ test/          smoke harnesses + good-vs-drifted fixtures
 
 ## Docs
 
+- **[CHANGELOG.md](CHANGELOG.md)** — what changed in each version.
 - **[PLAN.md](PLAN.md)** — full design, architecture, and delivery status (§0).
 - **[RELEASE.md](RELEASE.md)** — how to publish (manual + tag-driven CI).
 

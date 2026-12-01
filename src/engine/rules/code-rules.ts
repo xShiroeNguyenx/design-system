@@ -60,7 +60,8 @@ export function checkRawColor(file: SourceFile): Finding[] {
   const { path, content } = file;
   if (path.endsWith(".css")) return scanCss(content, path, 0);
 
-  if (path.endsWith(".html") || path.endsWith(".htm")) {
+  // Markup whose <style> blocks / inline styles hold CSS (SFCs included).
+  if ([".html", ".htm", ".vue", ".svelte", ".astro"].some((e) => path.endsWith(e))) {
     const findings: Finding[] = [];
     // <style> blocks
     const styleRe = /<style[^>]*>([\s\S]*?)<\/style>/gi;

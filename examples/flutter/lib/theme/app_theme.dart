@@ -31,7 +31,7 @@ ColorScheme _scheme_dark() => const ColorScheme(
     );
 
 ColorScheme _scheme_dim() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF316DCA),
       onPrimary: Color(0xFFFFFFFF),
       secondary: Color(0xFF353C46),
@@ -44,7 +44,7 @@ ColorScheme _scheme_dim() => const ColorScheme(
     );
 
 ColorScheme _scheme_midnight() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF2563EB),
       onPrimary: Color(0xFFFFFFFF),
       secondary: Color(0xFF111827),
@@ -122,7 +122,7 @@ ColorScheme _scheme_solarized_dark() => const ColorScheme(
     );
 
 ColorScheme _scheme_nord() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF4C6A92),
       onPrimary: Color(0xFFFFFFFF),
       secondary: Color(0xFF434C5E),
@@ -148,7 +148,7 @@ ColorScheme _scheme_love() => const ColorScheme(
     );
 
 ColorScheme _scheme_future() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF06B6D4),
       onPrimary: Color(0xFF0A0E1A),
       secondary: Color(0xFF16203A),
@@ -161,7 +161,7 @@ ColorScheme _scheme_future() => const ColorScheme(
     );
 
 ColorScheme _scheme_synthwave() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFFC026D3),
       onPrimary: Color(0xFFFFFFFF),
       secondary: Color(0xFF3F2D5E),
@@ -200,7 +200,7 @@ ColorScheme _scheme_forest() => const ColorScheme(
     );
 
 ColorScheme _scheme_ocean() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF0E7490),
       onPrimary: Color(0xFFFFFFFF),
       secondary: Color(0xFF15384A),
@@ -213,7 +213,7 @@ ColorScheme _scheme_ocean() => const ColorScheme(
     );
 
 ColorScheme _scheme_coffee() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF8B5E34),
       onPrimary: Color(0xFFFFFFFF),
       secondary: Color(0xFF342D28),
@@ -226,7 +226,7 @@ ColorScheme _scheme_coffee() => const ColorScheme(
     );
 
 ColorScheme _scheme_aurora() => const ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: Color(0xFF10B981),
       onPrimary: Color(0xFF0B1026),
       secondary: Color(0xFF1A2244),

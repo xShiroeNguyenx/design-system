@@ -5,7 +5,7 @@
  * single `ThemeDefinition`. Kept transport-agnostic: no MCP, no CLI deps.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
@@ -56,10 +56,30 @@ function deepMerge(target: Record<string, unknown>, source: Record<string, unkno
   return target;
 }
 
+/** Directory of the bundled default theme. */
+export function defaultThemeDir(): string {
+  return join(repoRoot(), "themes", "default");
+}
+
 /** Load the bundled default theme. `themesDir` overridable for tests. */
 export function loadDefaultTheme(themesDir?: string): ThemeDefinition {
-  const dir = themesDir ?? join(repoRoot(), "themes", "default");
-  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as Manifest;
+  return loadTheme(themesDir ?? defaultThemeDir());
+}
+
+/**
+ * Load a theme from a directory holding `manifest.json` + its token files
+ * (the same layout as the bundled default — see `dsmcp theme-init`).
+ * Throws with the offending path when the directory is not a theme.
+ */
+export function loadTheme(dir: string): ThemeDefinition {
+  const manifestPath = join(dir, "manifest.json");
+  if (!existsSync(manifestPath)) {
+    throw new Error(`Not a dsmcp theme directory (no manifest.json): ${resolve(dir)}`);
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Manifest;
+  if (!Array.isArray(manifest.modes) || !Array.isArray(manifest.tokenFiles) || !manifest.defaultMode) {
+    throw new Error(`Invalid theme manifest (needs modes[], tokenFiles[], defaultMode): ${resolve(manifestPath)}`);
+  }
 
   const tokens: TokenTree = {};
   for (const file of manifest.tokenFiles) {

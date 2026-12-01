@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>App (dsmcp themed)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Roboto+Slab:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="./theme/tokens.css" />
   <link rel="stylesheet" href="./theme/components.css" />
   <style>
@@ -11,15 +14,15 @@
     body { margin: 0; background: var(--color-bg-default); color: var(--color-text-primary);
            font-family: var(--font-family-sans); font-size: var(--font-size-md); }
     main { max-width: 720px; margin: 0 auto; padding: var(--space-8); }
-    .toolbar { display: flex; justify-content: flex-end; padding: var(--space-4); }
+    .toolbar { display: flex; gap: var(--space-4); justify-content: flex-end; padding: var(--space-4); }
   </style>
   <script src="./theme/theme.js"></script>
 </head>
 <body>
-  <div class="toolbar"><span id="dsmcp-theme-switcher"></span></div>
+  <div class="toolbar"><span id="dsmcp-theme-switcher"></span><span id="dsmcp-type-switcher"></span></div>
   <main>
     <h1>Themed app</h1>
-    <p>Modes: light, dark, high-contrast-dark. Edit tokens, not components.</p>
+    <p>Modes: light, dark, dim, midnight, high-contrast-light, high-contrast-dark, sepia, solarized-light, solarized-dark, nord, love, future, synthwave, sakura, forest, ocean, coffee, aurora · Typefaces: system, serif, mono, rounded, humanist, slab. Edit tokens, not components.</p>
     <div class="card">
       <p>Card surface.</p>
       <button class="btn btn--primary" type="button">Primary</button>

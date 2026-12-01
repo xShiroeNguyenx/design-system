@@ -18,7 +18,17 @@
 - **Importers** (§9): CSS (`:root`/`[data-theme]`→DTCG) + Tailwind config→DTCG; **báo gap** thay vì throw.
 - **Demo** (§8.1): thiết kế lại chuyên nghiệp; render mọi token + component qua **mọi mode × mọi typeface**; golden-fixture sạch (0 màu hardcode).
 
-**Hoãn lại có chủ đích**: importer **Figma** (§13); luật **interactive-states cho Flutter** (§5 chỉ chốt luật color-literal cho Flutter); **font-pack cho Flutter** (cần `ThemeData.fontFamily` riêng); **HTTP transport**; **đóng gói/publish**. Cân nhắc thêm: theme hoá nốt hover/active của secondary/danger per-mode (hiện kế thừa base).
+**v0.2.0 (2026-12-01) — bổ sung sau kế hoạch gốc** (chi tiết: [CHANGELOG.md](CHANGELOG.md)):
+
+- **Theme theo project**: mọi lệnh CLI / tool MCP chạy trên theme đang hoạt động (`--theme` → `DSMCP_THEME` → `"theme"` trong `theme-governance.config.json` → mặc định); `dsmcp theme-init`; config còn cấp `stack` và `rules.severityOverrides`.
+- **4 luật raw-value** (warning): `no-raw-spacing`, `no-raw-radius`, `no-raw-shadow`, `no-raw-font`; `suggest_fix` ánh xạ độ dài đúng thang về token.
+- **13 component** (thêm badge, alert, select, checkbox, switch, tabs, modal, tooltip, table, link) + token trạng thái / focus ring / z-index / opacity / breakpoint.
+- **Hover/active/disabled/focus bám theo accent của từng mode** (`color-mix()`), đã xử lý mục "cân nhắc thêm" bên dưới.
+- **MCP**: output có cấu trúc + annotations cho cả 11 tool, resources, prompts, instructions; SDK 1.32.
+- **Demo** thành trang landing: mode gallery, lần chạy validator thật, specimen component, token bấm-để-copy, tỉ lệ tương phản theo mode.
+- CSS sinh ra: `color-scheme` theo mode, tắt motion theo `prefers-reduced-motion`, component nằm trong `@layer dsmcp`.
+
+**Hoãn lại có chủ đích**: importer **Figma** (§13); luật **interactive-states cho Flutter** (§5 chỉ chốt luật color-literal cho Flutter); **font-pack cho Flutter** (cần `ThemeData.fontFamily` riêng); **HTTP transport**; **đóng gói/publish**. Component mới của v0.2.0 **chưa có blueprint Tailwind / Flutter** (chỉ css-vars / vanilla).
 
 ---
 

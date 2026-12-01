@@ -87,10 +87,10 @@
           "future": "{color.future.bg}", "aurora": "{color.aurora.bg}"
         } },
         "border":   { "$value": { "light": "{color.blue.600}",  "dark": "{color.blue.500}" } },
-        "hover":    { "$value": { "light": "{color.blue.700}",  "dark": "{color.blue.400}" } },
-        "active":   { "$value": { "light": "{color.blue.900}",  "dark": "{color.blue.600}" } },
-        "disabled": { "$value": { "light": "{color.gray.300}",  "dark": "{color.gray.700}" } },
-        "focus":    { "$value": { "light": "{color.blue.500}",  "dark": "{color.blue.400}" } }
+        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.primary.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.primary.bg} 84%, {color.white})" } },
+        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.primary.bg} 72%, {color.black})", "dark": "color-mix(in oklab, {color.action.primary.bg} 70%, {color.white})" } },
+        "disabled": { "$value": "color-mix(in oklab, {color.text.muted} 30%, {color.bg.default})" },
+        "focus":    { "$value": { "light": "{color.action.primary.bg}", "dark": "color-mix(in oklab, {color.action.primary.bg} 70%, {color.white})" } }
       },
       "secondary": {
         "bg":       { "$value": {
@@ -117,10 +117,10 @@
           "synthwave": "{color.synthwave.line}", "sakura": "{color.sakura.line}", "forest": "{color.forest.line}",
           "ocean": "{color.ocean.line}", "coffee": "{color.coffee.line}", "aurora": "{color.aurora.line}"
         } },
-        "hover":    { "$value": { "light": "{color.gray.200}",  "dark": "{color.gray.700}" } },
-        "active":   { "$value": { "light": "{color.gray.300}",  "dark": "{color.gray.600}" } },
-        "disabled": { "$value": { "light": "{color.gray.100}",  "dark": "{color.gray.800}" } },
-        "focus":    { "$value": { "light": "{color.blue.500}",  "dark": "{color.blue.400}" } }
+        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.secondary.bg} 93%, {color.black})", "dark": "color-mix(in oklab, {color.action.secondary.bg} 90%, {color.white})" } },
+        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.secondary.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.secondary.bg} 82%, {color.white})" } },
+        "disabled": { "$value": "color-mix(in oklab, {color.text.muted} 30%, {color.bg.default})" },
+        "focus":    { "$value": "{color.focus.ring}" }
       },
       "danger": {
         "bg":       { "$value": {
@@ -140,12 +140,35 @@
           "synthwave": "{color.synthwave.danger}", "sakura": "{color.sakura.danger}", "forest": "{color.forest.danger}",
           "ocean": "{color.ocean.danger}", "coffee": "{color.coffee.danger}", "aurora": "{color.aurora.danger}"
         } },
-        "hover":    { "$value": { "light": "{color.red.700}",   "dark": "{color.red.400}" } },
-        "active":   { "$value": { "light": "{color.red.700}",   "dark": "{color.red.600}" } },
-        "disabled": { "$value": { "light": "{color.gray.300}",  "dark": "{color.gray.700}" } },
-        "focus":    { "$value": { "light": "{color.red.500}",   "dark": "{color.red.400}" } }
+        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.danger.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.danger.bg} 84%, {color.white})" } },
+        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.danger.bg} 72%, {color.black})", "dark": "color-mix(in oklab, {color.action.danger.bg} 70%, {color.white})" } },
+        "disabled": { "$value": "color-mix(in oklab, {color.text.muted} 30%, {color.bg.default})" },
+        "focus":    { "$value": { "light": "{color.action.danger.bg}", "dark": "color-mix(in oklab, {color.action.danger.bg} 70%, {color.white})" } }
       }
-    }
+    },
+    "status": {
+      "$description": "Solid status fills (badge / alert accent). Mode-independent hues, AA with their fg in every mode.",
+      "success": {
+        "bg": { "$value": "{color.green.700}" },
+        "fg": { "$value": "{color.white}" }
+      },
+      "warning": {
+        "bg": { "$value": "{color.amber.700}" },
+        "fg": { "$value": "{color.white}" }
+      },
+      "info": {
+        "bg": { "$value": "{color.blue.700}" },
+        "fg": { "$value": "{color.white}" }
+      },
+      "danger": {
+        "bg": { "$value": "{color.action.danger.bg}" },
+        "fg": { "$value": "{color.action.danger.fg}" }
+      }
+    },
+    "focus": {
+      "ring": { "$value": "{color.action.primary.focus}" }
+    },
+    "overlay": { "$value": "{color.scrim}" }
   },
   "text": {
     "$type": "typography",
@@ -165,6 +188,7 @@
   "radius": {
     "$type": "dimension",
     "control": { "$value": "{radius.md}" },
+    "pill":    { "$value": "{radius.full}" },
     "surface": { "$value": "{radius.lg}" }
   },
   "elevation": {
@@ -172,6 +196,11 @@
     "card":    { "$value": "{shadow.1}" },
     "popover": { "$value": "{shadow.2}" },
     "modal":   { "$value": "{shadow.3}" }
+  },
+  "focus": {
+    "$type": "dimension",
+    "width":  { "$value": "2px" },
+    "offset": { "$value": "2px" }
   },
   "motion": {
     "enter": { "$type": "duration", "$value": "{duration.normal}" },

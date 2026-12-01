@@ -34,6 +34,11 @@ type State = "hover" | "active" | "focus-visible" | "disabled";
 const CLASS_SIGNALS: Record<string, { family: string; type: ElementType }> = {
   btn: { family: ".btn", type: "button" },
   input: { family: ".input", type: "input" },
+  select: { family: ".select", type: "input" },
+  checkbox: { family: ".checkbox", type: "input" },
+  switch: { family: ".switch", type: "input" },
+  tab: { family: ".tab", type: "button" },
+  link: { family: ".link", type: "link" },
 };
 
 /** Real interactive HTML elements. */
@@ -139,7 +144,7 @@ export function checkInteractiveCompleteness(files: SourceFile[]): Finding[] {
   for (const f of files) {
     if (f.path.endsWith(".css")) {
       scanCss(f.content, f.path, families);
-    } else if (f.path.endsWith(".html") || f.path.endsWith(".htm")) {
+    } else if ([".html", ".htm", ".vue", ".svelte", ".astro"].some((e) => f.path.endsWith(e))) {
       const styleRe = /<style[^>]*>([\s\S]*?)<\/style>/gi;
       let m: RegExpExecArray | null;
       while ((m = styleRe.exec(f.content))) scanCss(m[1], f.path, families);

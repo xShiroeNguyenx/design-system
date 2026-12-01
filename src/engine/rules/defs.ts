@@ -2,9 +2,9 @@
  * Rule catalog (PLAN §5). Metadata only — surfaced via `get_contract` so an AI
  * knows what it will be checked against. Detection lives in the sibling modules.
  *
- * Phase 3a ships the "easy" + completeness + contrast rules. The flagship
- * `interactive-completeness` rule (Phase 3b) is listed as `planned` and not yet
- * enforced.
+ * Every rule listed here is enforced. The raw-color and interactive rules are
+ * `error` (they fail `validate`); the raw spacing/radius/shadow/font rules are
+ * `warning` (they lower the score only).
  */
 
 import { RuleDef } from "./types.js";
@@ -50,6 +50,38 @@ export const RULE_DEFS: RuleDef[] = [
       "Every interactive element (button/input/link) defines its required states " +
       "(hover/active/focus-visible/disabled, element-type-aware) — which cover " +
       "every mode via mode-scoped vars.",
+    appliesTo: ["css-vars", "vanilla"],
+  },
+  {
+    id: "no-raw-spacing",
+    kind: "code",
+    severity: "warning",
+    summary:
+      "No raw px/rem/em lengths in padding / margin / gap; use var(--space-*). " +
+      "0, percentages and layout properties (width, height, borders) are not checked.",
+    appliesTo: ["css-vars", "vanilla"],
+  },
+  {
+    id: "no-raw-radius",
+    kind: "code",
+    severity: "warning",
+    summary: "No raw lengths in border-radius; use var(--radius-*).",
+    appliesTo: ["css-vars", "vanilla"],
+  },
+  {
+    id: "no-raw-shadow",
+    kind: "code",
+    severity: "warning",
+    summary: "No hand-written box-shadow; use var(--elevation-*) (or `none`).",
+    appliesTo: ["css-vars", "vanilla"],
+  },
+  {
+    id: "no-raw-font",
+    kind: "code",
+    severity: "warning",
+    summary:
+      "No raw px/rem font-size and no literal font-family; use var(--font-size-*) and " +
+      "var(--font-family-sans|mono) so the typeface axis applies.",
     appliesTo: ["css-vars", "vanilla"],
   },
   {

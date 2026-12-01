@@ -35,7 +35,8 @@ function guardedValidate(invoke: string): string {
 }
 
 export function buildArtifacts(opts: ArtifactOptions): GeneratedFile[] {
-  const invoke = opts.invoke ?? "npx --yes dsmcp";
+  // The package is scoped; a bare `npx dsmcp` would resolve a different package.
+  const invoke = opts.invoke ?? "npx --yes @shiroe_nguyen/dsmcp";
   const modesList = opts.modes.join(", ");
 
   const config = {

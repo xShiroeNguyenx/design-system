@@ -2,13 +2,13 @@
 /**
  * dsmcp CLI (PLAN §7) — the enforcement façade. Same engine as the MCP server.
  *
- * Phase 0: `contract` works end-to-end; `validate`/`scaffold`/`import`/`report`
- * are declared with clear "arrives in Phase N" messages and correct exit codes.
+ * Every command runs against the project's ACTIVE theme: `--theme <dir>`, else
+ * `DSMCP_THEME`, else `"theme"` in theme-governance.config.json, else the
+ * bundled default (see engine/tokens/project.ts).
  */
 
 import {
   buildContract,
-  loadDefaultTheme,
   validateTheme,
   listTokens,
   resolveTokenSafe,
@@ -19,21 +19,29 @@ import {
   writeFiles,
   validateProject,
   importTheme,
+  resolveTheme,
+  ejectDefaultTheme,
+  checkComponentCoverage,
+  runThemeRules,
+  CONFIG_FILE,
   Stack,
+  ThemeSource,
 } from "./engine/index.js";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { resolve as resolvePath } from "node:path";
+import { join, relative, resolve as resolvePath } from "node:path";
 
 const STACKS: Stack[] = ["css-vars", "tailwind", "vanilla", "flutter"];
 
+type Flags = Record<string, string | boolean>;
+
 interface ParsedArgs {
   positionals: string[];
-  flags: Record<string, string | boolean>;
+  flags: Flags;
 }
 
 function parseArgs(args: string[]): ParsedArgs {
-  const flags: Record<string, string | boolean> = {};
+  const flags: Flags = {};
   const positionals: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -53,9 +61,23 @@ function parseArgs(args: string[]): ParsedArgs {
   return { positionals, flags };
 }
 
-function asStack(v: unknown): Stack {
-  if (typeof v === "string" && (STACKS as string[]).includes(v)) return v as Stack;
-  return "css-vars";
+/** A usage error: printed without a stack trace, exit 1. */
+class UsageError extends Error {}
+
+/**
+ * `--stack` when given (rejecting unknown values — silently validating a
+ * Tailwind project with the css-vars rules is a false "pass"), else `fallback`.
+ */
+function stackFrom(flags: Flags, fallback: Stack = "css-vars"): Stack {
+  if (flags.stack === undefined) return fallback;
+  if (typeof flags.stack === "string" && (STACKS as string[]).includes(flags.stack)) return flags.stack as Stack;
+  throw new UsageError(`--stack must be one of: ${STACKS.join(", ")} (got ${JSON.stringify(flags.stack)})`);
+}
+
+/** The theme governing `projectDir` (see the resolution order in the header). */
+function activeTheme(flags: Flags, projectDir?: string): ThemeSource {
+  if (flags.theme === true) throw new UsageError("--theme needs a directory: --theme <dir>");
+  return resolveTheme({ themeDir: typeof flags.theme === "string" ? flags.theme : undefined, projectDir });
 }
 
 function printHelp(): void {
@@ -66,25 +88,32 @@ function printHelp(): void {
       "Usage: dsmcp <command> [options]",
       "",
       "Commands:",
-      "  contract   Print the governance contract       [--stack css-vars|tailwind|vanilla|flutter] [--json]",
-      "  list-tokens List approved tokens                [--category color] [--json]",
-      "  resolve    Resolve a token in a mode            <token> [--mode light|dark]",
-      "  component  Print a governed component blueprint <name> [--stack css-vars] [--json]",
-      "  scaffold   Generate theme + adoption artifacts  --out <dir> [--stack <s>] [--modes light,dark]",
-      "  demo       Generate demo/showcase page          --out <dir> [--stack <s>] [--modes ...] [--listing-badge]",
-      "  validate   Validate a dir against the contract  [path] [--code-only] [--json]   (exit 1 on errors)",
-      "  report     Compliance report + score            [path] [--json]                 (always exit 0)",
-      "  import     Import a theme -> DTCG + gap report   --from css|tailwind --file <path> [--json]",
-      "  doctor     Self-check the bundled default theme",
-      "  help       Show this help",
+      "  contract    Print the governance contract        [--stack <s>] [--json]",
+      "  list-tokens List approved tokens                 [--category color] [--json]",
+      "  resolve     Resolve a token in a mode            <token> [--mode <mode>]",
+      "  component   Print a governed component blueprint [name] [--stack <s>] [--json]",
+      "  scaffold    Generate theme + adoption artifacts  --out <dir> [--stack <s>] [--modes light,dark]",
+      "  demo        Generate the showcase site           --out <dir> [--modes ...] [--landing] [--listing-badge]",
+      "  validate    Validate a dir against the contract  [path] [--stack <s>] [--code-only] [--json]  (exit 1 on errors)",
+      "  report      Compliance report + score            [path] [--stack <s>] [--json]                (always exit 0)",
+      "  import      Import a theme -> DTCG + gap report  --from css|tailwind --file <path> [--json]",
+      "  theme-init  Copy the default theme to edit as your own  --out <dir>",
+      "  doctor      Check the active theme (tokens, contrast, component coverage)",
+      "  help        Show this help",
+      "",
+      "Stacks: " + STACKS.join(", "),
+      "",
+      "Active theme (every command): --theme <dir>  >  DSMCP_THEME  >  \"theme\" in",
+      `${CONFIG_FILE}  >  bundled default. validate/report also read "stack" and`,
+      '"rules.severityOverrides" from that config.',
       "",
     ].join("\n")
   );
 }
 
-function cmdContract(flags: Record<string, string | boolean>): number {
-  const theme = loadDefaultTheme();
-  const contract = buildContract(theme, asStack(flags.stack));
+function cmdContract(flags: Flags): number {
+  const src = activeTheme(flags);
+  const contract = buildContract(src.theme, stackFrom(flags, src.stack));
   if (flags.json) {
     process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
   } else {
@@ -93,8 +122,8 @@ function cmdContract(flags: Record<string, string | boolean>): number {
   return 0;
 }
 
-function cmdListTokens(flags: Record<string, string | boolean>): number {
-  const theme = loadDefaultTheme();
+function cmdListTokens(flags: Flags): number {
+  const { theme } = activeTheme(flags);
   const category = typeof flags.category === "string" ? flags.category : undefined;
   const tokens = listTokens(theme, category);
   if (flags.json) {
@@ -109,14 +138,11 @@ function cmdListTokens(flags: Record<string, string | boolean>): number {
   return 0;
 }
 
-function cmdResolve(positionals: string[], flags: Record<string, string | boolean>): number {
+function cmdResolve(positionals: string[], flags: Flags): number {
   const name = positionals[0];
-  if (!name) {
-    process.stderr.write("resolve: missing token path. Usage: dsmcp resolve <token> [--mode <mode>]\n");
-    return 1;
-  }
-  const mode = typeof flags.mode === "string" ? flags.mode : "light";
-  const theme = loadDefaultTheme();
+  if (!name) throw new UsageError("resolve: missing token path. Usage: dsmcp resolve <token> [--mode <mode>]");
+  const { theme } = activeTheme(flags);
+  const mode = typeof flags.mode === "string" ? flags.mode : theme.defaultMode;
   const result = resolveTokenSafe(theme, name, mode);
   if (flags.json) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
@@ -130,15 +156,15 @@ function cmdResolve(positionals: string[], flags: Record<string, string | boolea
   return 1;
 }
 
-function cmdComponent(positionals: string[], flags: Record<string, string | boolean>): number {
+function cmdComponent(positionals: string[], flags: Flags): number {
   const name = positionals[0];
   if (!name) {
-    process.stderr.write(
-      `component: missing name. Available: ${listComponentNames().join(", ")}\n`
-    );
-    return 1;
+    process.stdout.write(`Governed components: ${listComponentNames().join(", ")}\n`);
+    process.stdout.write("Usage: dsmcp component <name> [--stack <s>] [--json]\n");
+    return 0;
   }
-  const result = getComponentSpec(name, asStack(flags.stack));
+  const stack = stackFrom(flags);
+  const result = getComponentSpec(name, stack);
   if (!result.ok) {
     process.stderr.write(`✗ ${result.error}. Available: ${result.available.join(", ")}\n`);
     return 1;
@@ -151,30 +177,30 @@ function cmdComponent(positionals: string[], flags: Record<string, string | bool
   process.stdout.write(`# ${spec.name} — ${spec.description}\n`);
   process.stdout.write(`interactive: ${spec.interactive} | variants: ${spec.variants.join(", ")}\n`);
   if (spec.states.length) process.stdout.write(`states: ${spec.states.join(", ")}\n`);
-  const code = spec.code[asStack(flags.stack)];
-  process.stdout.write("\n" + (code ?? `(no code sample for this stack yet — Phase 4)`) + "\n");
+  const code = spec.code[stack];
+  process.stdout.write(
+    "\n" +
+      (code ??
+        `(no ${stack} blueprint for '${spec.name}' — available for: ${Object.keys(spec.code).join(", ")})`) +
+      "\n"
+  );
   return 0;
 }
 
-function parseModes(flags: Record<string, string | boolean>): string[] | undefined {
+function parseModes(flags: Flags): string[] | undefined {
   if (typeof flags.modes !== "string") return undefined;
   return flags.modes.split(",").map((m) => m.trim()).filter(Boolean);
 }
 
-function cmdScaffold(flags: Record<string, string | boolean>): number {
-  const out = typeof flags.out === "string" ? flags.out : undefined;
-  if (!out) {
-    process.stderr.write("scaffold: --out <dir> is required.\n");
-    return 1;
-  }
-  const theme = loadDefaultTheme();
-  let result;
-  try {
-    result = scaffoldTheme(theme, { stack: asStack(flags.stack), modes: parseModes(flags) });
-  } catch (err) {
-    process.stderr.write(`✗ ${(err as Error).message}\n`);
-    return 1;
-  }
+function requireOut(cmd: string, flags: Flags): string {
+  if (typeof flags.out !== "string") throw new UsageError(`${cmd}: --out <dir> is required.`);
+  return flags.out;
+}
+
+function cmdScaffold(flags: Flags): number {
+  const out = requireOut("scaffold", flags);
+  const { theme } = activeTheme(flags);
+  const result = scaffoldTheme(theme, { stack: stackFrom(flags), modes: parseModes(flags) });
   const w = writeFiles(out, result.files);
   process.stdout.write(
     `✓ scaffolded ${result.stack} (${result.switcherKind} switcher, modes: ${result.modes.join(", ")}) -> ${out}\n`
@@ -183,24 +209,15 @@ function cmdScaffold(flags: Record<string, string | boolean>): number {
   return 0;
 }
 
-function cmdDemo(flags: Record<string, string | boolean>): number {
-  const out = typeof flags.out === "string" ? flags.out : undefined;
-  if (!out) {
-    process.stderr.write("demo: --out <dir> is required.\n");
-    return 1;
-  }
-  const theme = loadDefaultTheme();
-  let result;
-  try {
-    result = generateDemo(theme, {
-      stack: "css-vars",
-      modes: parseModes(flags),
-      listingBadge: flags["listing-badge"] === true,
-    });
-  } catch (err) {
-    process.stderr.write(`✗ ${(err as Error).message}\n`);
-    return 1;
-  }
+function cmdDemo(flags: Flags): number {
+  const out = requireOut("demo", flags);
+  const { theme } = activeTheme(flags);
+  const result = generateDemo(theme, {
+    stack: "css-vars",
+    modes: parseModes(flags),
+    landing: flags.landing === true,
+    listingBadge: flags["listing-badge"] === true,
+  });
   const w = writeFiles(out, result.files);
   process.stdout.write(`✓ demo generated (modes: ${result.modes.join(", ")}) -> ${out} [${w.written.length} files]\n`);
   return 0;
@@ -218,32 +235,55 @@ function printReport(report: ReturnType<typeof validateProject>): void {
   );
 }
 
-function cmdValidate(positionals: string[], flags: Record<string, string | boolean>): number {
+/** Shared by validate + report: the project's own theme, stack and overrides. */
+function runValidation(dir: string, flags: Flags, codeOnly: boolean) {
+  const src = activeTheme(flags, dir);
+  const stack = stackFrom(flags, src.stack);
+  const report = validateProject(dir, {
+    stack,
+    theme: src.theme,
+    codeOnly,
+    severityOverrides: src.severityOverrides,
+  });
+  return { report, stack, src };
+}
+
+function describeRun(cmd: string, dir: string, stack: Stack, src: ThemeSource, scanned?: number): string {
+  const theme = src.origin === "default" ? `${src.theme.name} (bundled)` : `${src.theme.name} (${src.origin}: ${src.dir})`;
+  return `dsmcp ${cmd}: ${dir} — stack ${stack}, theme ${theme}, ${scanned ?? 0} file(s) scanned\n`;
+}
+
+function cmdValidate(positionals: string[], flags: Flags): number {
   const dir = positionals[0] ?? ".";
-  const report = validateProject(dir, { codeOnly: flags["code-only"] === true });
+  const { report, stack, src } = runValidation(dir, flags, flags["code-only"] === true);
   if (flags.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
   } else {
-    process.stdout.write(`dsmcp validate: ${dir}\n`);
+    process.stdout.write(describeRun("validate", dir, stack, src, report.scannedFiles));
     printReport(report);
+    if (!report.scannedFiles) {
+      process.stdout.write("  note: 0 files scanned — nothing was checked by the code rules (wrong path or stack?).\n");
+    }
   }
   return report.pass ? 0 : 1; // 0/1 only — never 2 (generated hooks rely on this)
 }
 
-function cmdReport(positionals: string[], flags: Record<string, string | boolean>): number {
+function cmdReport(positionals: string[], flags: Flags): number {
   const dir = positionals[0] ?? ".";
-  const report = validateProject(dir);
+  const { report, stack, src } = runValidation(dir, flags, false);
   if (flags.json) process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-  else { process.stdout.write(`dsmcp report: ${dir}\n`); printReport(report); }
+  else {
+    process.stdout.write(describeRun("report", dir, stack, src, report.scannedFiles));
+    printReport(report);
+  }
   return 0; // report is an artifact — never fails the process
 }
 
-function cmdImport(flags: Record<string, string | boolean>): number {
+function cmdImport(flags: Flags): number {
   const from = typeof flags.from === "string" ? flags.from : "";
   const file = typeof flags.file === "string" ? flags.file : "";
   if ((from !== "css" && from !== "tailwind") || !file) {
-    process.stderr.write("import: usage: dsmcp import --from css|tailwind --file <path>\n");
-    return 1;
+    throw new UsageError("import: usage: dsmcp import --from css|tailwind --file <path>");
   }
   let result;
   try {
@@ -270,19 +310,50 @@ function cmdImport(flags: Record<string, string | boolean>): number {
   return 0;
 }
 
-function cmdDoctor(): number {
-  const theme = loadDefaultTheme();
-  const diags = validateTheme(theme);
-  if (diags.length === 0) {
+/** Copy the bundled theme out as project-owned source, and point the config at it. */
+function cmdThemeInit(flags: Flags): number {
+  const out = requireOut("theme-init", flags);
+  const w = writeFiles(out, ejectDefaultTheme());
+  process.stdout.write(`✓ theme source -> ${out} (written: ${w.written.length}, kept existing: ${w.skipped.length})\n`);
+
+  const configPath = join(process.cwd(), CONFIG_FILE);
+  const themeRef = "./" + relative(process.cwd(), resolvePath(out)).replace(/\\/g, "/");
+  if (!existsSync(configPath)) {
+    writeFileSync(configPath, JSON.stringify({ theme: themeRef }, null, 2) + "\n", "utf8");
+    process.stdout.write(`✓ created ${CONFIG_FILE} pointing at it — this theme is now the active one here.\n`);
+  } else {
     process.stdout.write(
-      `✓ default theme '${theme.name}' OK — ${theme.modes.length} modes, all tokens resolve.\n`
+      `! ${CONFIG_FILE} already exists and was left untouched. Add  "theme": "${themeRef}"  to it to activate this theme.\n`
     );
-    return 0;
   }
-  process.stderr.write(`✗ default theme has ${diags.length} issue(s):\n`);
+  process.stdout.write("  Edit the JSON, then run `dsmcp doctor` to check it.\n");
+  return 0;
+}
+
+function cmdDoctor(flags: Flags): number {
+  const src = activeTheme(flags);
+  const { theme } = src;
+  const where = src.origin === "default" ? "bundled default" : `${src.origin}: ${src.dir}`;
+  process.stdout.write(`theme '${theme.name}' (${where}) — ${theme.modes.length} mode(s)\n`);
+
+  const diags = validateTheme(theme);
+  const ruleFindings = runThemeRules(theme).filter((f) => f.ruleId !== "mode-completeness");
+  const coverage = checkComponentCoverage(theme);
+
   for (const d of diags) {
     process.stderr.write(`  [${d.severity}] ${d.code} ${d.path ?? ""} (${d.mode ?? "-"}): ${d.message}\n`);
   }
+  for (const f of [...ruleFindings, ...coverage]) {
+    process.stderr.write(`  [${f.severity}] ${f.ruleId}: ${f.message}\n`);
+  }
+  const problems = diags.length + ruleFindings.length + coverage.length;
+  if (problems === 0) {
+    process.stdout.write("✓ all tokens resolve in every mode, contrast pairs meet AA, governed components are fully covered.\n");
+    return 0;
+  }
+  process.stderr.write(
+    `✗ ${problems} issue(s): ${diags.length} token, ${ruleFindings.length} contrast, ${coverage.length} component coverage.\n`
+  );
   return 1;
 }
 
@@ -291,45 +362,55 @@ function main(): void {
   const { positionals, flags } = parseArgs(rest);
 
   let code = 0;
-  switch (cmd) {
-    case "contract":
-      code = cmdContract(flags);
-      break;
-    case "list-tokens":
-      code = cmdListTokens(flags);
-      break;
-    case "resolve":
-      code = cmdResolve(positionals, flags);
-      break;
-    case "component":
-      code = cmdComponent(positionals, flags);
-      break;
-    case "scaffold":
-      code = cmdScaffold(flags);
-      break;
-    case "demo":
-      code = cmdDemo(flags);
-      break;
-    case "doctor":
-      code = cmdDoctor();
-      break;
-    case "validate":
-      code = cmdValidate(positionals, flags);
-      break;
-    case "report":
-      code = cmdReport(positionals, flags);
-      break;
-    case "import":
-      code = cmdImport(flags);
-      break;
-    case "help":
-    case undefined:
-      printHelp();
-      break;
-    default:
-      process.stderr.write(`Unknown command: ${cmd}\n\n`);
-      printHelp();
-      code = 1;
+  try {
+    switch (cmd) {
+      case "contract":
+        code = cmdContract(flags);
+        break;
+      case "list-tokens":
+        code = cmdListTokens(flags);
+        break;
+      case "resolve":
+        code = cmdResolve(positionals, flags);
+        break;
+      case "component":
+        code = cmdComponent(positionals, flags);
+        break;
+      case "scaffold":
+        code = cmdScaffold(flags);
+        break;
+      case "demo":
+        code = cmdDemo(flags);
+        break;
+      case "doctor":
+        code = cmdDoctor(flags);
+        break;
+      case "validate":
+        code = cmdValidate(positionals, flags);
+        break;
+      case "report":
+        code = cmdReport(positionals, flags);
+        break;
+      case "import":
+        code = cmdImport(flags);
+        break;
+      case "theme-init":
+        code = cmdThemeInit(flags);
+        break;
+      case "help":
+      case "--help":
+      case undefined:
+        printHelp();
+        break;
+      default:
+        process.stderr.write(`Unknown command: ${cmd}\n\n`);
+        printHelp();
+        code = 1;
+    }
+  } catch (err) {
+    // Usage / config / theme-loading errors: say what is wrong, no stack trace.
+    process.stderr.write(`✗ ${(err as Error).message}\n`);
+    code = 1;
   }
   process.exit(code);
 }

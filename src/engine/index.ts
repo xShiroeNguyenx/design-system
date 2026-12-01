@@ -8,7 +8,11 @@
 export * from "./tokens/types.js";
 export * from "./tokens/resolver.js";
 export * from "./tokens/query.js";
-export { loadDefaultTheme } from "./tokens/loader.js";
+export { loadDefaultTheme, loadTheme, defaultThemeDir } from "./tokens/loader.js";
+export * from "./tokens/project.js";
+export * from "./tokens/brightness.js";
+export { COMPONENT_LAYER } from "./adapters/css-vars/emit.js";
+export { classifyDeclaration, checkRawValues } from "./rules/raw-value-rules.js";
 export * from "./contract/builder.js";
 export * from "./components/types.js";
 export * from "./components/specs.js";
@@ -22,6 +26,7 @@ export {
   definedVarNames,
 } from "./adapters/css-vars/emit.js";
 export * from "./util/files.js";
+export { packageVersion } from "./util/version.js";
 export * from "./scaffold/scaffold.js";
 export * from "./scaffold/demo.js";
 export * from "./rules/types.js";

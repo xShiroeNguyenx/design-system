@@ -7,7 +7,7 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "npx --yes dsmcp validate ." }
+          { "type": "command", "command": "npx --yes @shiroe_nguyen/dsmcp validate ." }
         ]
       }
     ]

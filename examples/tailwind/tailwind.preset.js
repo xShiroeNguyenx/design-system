@@ -205,7 +205,29 @@ module.exports = {
             "disabled": "var(--color-action-danger-disabled)",
             "focus": "var(--color-action-danger-focus)"
           }
-        }
+        },
+        "status": {
+          "success": {
+            "bg": "var(--color-status-success-bg)",
+            "fg": "var(--color-status-success-fg)"
+          },
+          "warning": {
+            "bg": "var(--color-status-warning-bg)",
+            "fg": "var(--color-status-warning-fg)"
+          },
+          "info": {
+            "bg": "var(--color-status-info-bg)",
+            "fg": "var(--color-status-info-fg)"
+          },
+          "danger": {
+            "bg": "var(--color-status-danger-bg)",
+            "fg": "var(--color-status-danger-fg)"
+          }
+        },
+        "focus": {
+          "ring": "var(--color-focus-ring)"
+        },
+        "overlay": "var(--color-overlay)"
       },
       "borderRadius": {
         "none": "var(--radius-none)",
@@ -215,6 +237,7 @@ module.exports = {
         "xl": "var(--radius-xl)",
         "full": "var(--radius-full)",
         "control": "var(--radius-control)",
+        "pill": "var(--radius-pill)",
         "surface": "var(--radius-surface)"
       },
       "boxShadow": {
@@ -234,6 +257,8 @@ module.exports = {
         "10": "var(--space-10)",
         "12": "var(--space-12)",
         "16": "var(--space-16)",
+        "20": "var(--space-20)",
+        "24": "var(--space-24)",
         "inset": {
           "sm": "var(--space-inset-sm)",
           "md": "var(--space-inset-md)",

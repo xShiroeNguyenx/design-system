@@ -72,6 +72,9 @@ else ok("demo index.html has no raw hex");
 if (/#[0-9a-fA-F]{3,8}\b/.test(demoCss)) fail("demo.css contains raw hex");
 else ok("demo.css has no raw hex");
 const demoRefs = new Set([...referencedVarNames(demoHtml), ...referencedVarNames(demoCss)]);
+// `var(--token)` is the placeholder printed in the validator's own messages
+// (the governance panel quotes them) — prose, not a reference to a real var.
+demoRefs.delete("--token");
 for (const mode of allModes) {
   const defined = definedVarNames(theme, mode);
   const missing = [...demoRefs].filter((r) => !defined.has(r));
@@ -85,6 +88,25 @@ const badgedHtml = generateDemo(theme, { stack: "css-vars", listingBadge: true }
 if (demoHtml.includes("mcprush.com")) fail("demo shows the listing card without listingBadge");
 else if (!badgedHtml.includes("mcprush.com/badge/dsmcp/card.svg")) fail("demo listingBadge did not render the listing card");
 else ok("demo listing card is opt-in (absent by default, present with listingBadge)");
+// Product landing copy advertises dsmcp too: same opt-in rule.
+const landingHtml = generateDemo(theme, { stack: "css-vars", landing: true }).files.find((f) => f.path === "index.html").content;
+if (demoHtml.includes('id="install"') || demoHtml.includes("github.com")) fail("default demo carries dsmcp product content");
+else if (!landingHtml.includes('id="install"') || !landingHtml.includes('id="why"')) fail("landing demo missing its product sections");
+else ok("product landing sections are opt-in (landing: true)");
+if (/#[0-9a-fA-F]{3,8}\b/.test(landingHtml)) fail("landing index.html contains raw hex");
+else ok("landing index.html has no raw hex");
+// The page documents itself: every section + the client script are present.
+for (const id of ["modes", "governance", "components", "tokens"]) {
+  if (!demoHtml.includes(`<section class="section`) || !new RegExp(`id="${id}"`).test(demoHtml)) fail(`demo missing #${id} section`);
+}
+ok("demo has the modes / governance / components / tokens sections");
+if (!demo.files.some((f) => f.path === "demo.js")) fail("demo.js not generated");
+else ok("demo.js generated");
+// "Governance in action" is a REAL validator run: the drift fails, the governed version is clean.
+if (!demoHtml.includes("FAIL — exit 1") || !demoHtml.includes("PASS — exit 0")) fail("governance panel missing the real fail/pass verdicts");
+else ok("governance panel shows a real failing run and a real passing run");
+if (!demoHtml.includes(">100/100<")) fail("governed sample in the demo does not score 100/100");
+else ok("governed sample scores 100/100");
 
 // 6b. Typeface axis (font-packs): independent [data-type] blocks, emitted AFTER
 //     the mode blocks (source-order is what makes font vars win when an element

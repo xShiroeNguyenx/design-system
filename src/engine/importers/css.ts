@@ -43,6 +43,11 @@ export function importCss(css: string, name = "imported-css"): CssImportResult {
   const modeSet = new Set<ModeName>();
 
   root.walkRules((rule) => {
+    // Conditional overrides (e.g. the emitter's prefers-reduced-motion block,
+    // which zeroes durations) are not the token's value — skip anything in @media.
+    for (let p: postcss.Container | postcss.Document | undefined = rule.parent; p; p = p.parent) {
+      if (p.type === "atrule" && (p as postcss.AtRule).name === "media") return;
+    }
     for (const selector of rule.selectors ?? [rule.selector]) {
       const sel = selector.trim();
       let bucket: string | undefined;

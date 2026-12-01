@@ -7,6 +7,6 @@ Files:
 - `CLAUDE.md`, `.cursorrules` — agent rules.
 - `theme-governance.config.json` — project config (modes, scope, overrides).
 - `.husky/pre-commit`, `.github/workflows/dsmcp.yml`, `dsmcp.stop-hook.json` —
-  enforcement wiring (`npx --yes dsmcp validate .`).
+  enforcement wiring (`npx --yes @shiroe_nguyen/dsmcp validate .`).
 
 Modes: light, dark, dim, midnight, high-contrast-light, high-contrast-dark, sepia, solarized-light, solarized-dark, nord, love, future, synthwave, sakura, forest, ocean, coffee, aurora (default: light).

@@ -43,7 +43,7 @@ export function emitTailwindPreset(theme: ThemeDefinition): string {
       extend: {
         // Only SEMANTIC colors (bg/text/border/action); primitives are excluded.
         colors: nestUnder(theme, "color", {
-          skipSecond: ["white", "black", "gray", "blue", "red", "green", "amber"],
+          skipSecond: ["white", "black", "scrim", "gray", "blue", "red", "green", "amber"],
         }),
         borderRadius: nestUnder(theme, "radius"),
         boxShadow: nestUnder(theme, "elevation"),

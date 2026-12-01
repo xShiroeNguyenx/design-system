@@ -43,6 +43,42 @@ function normalizeHex(hex: string): string {
   return "#" + full;
 }
 
+/** Scale each raw-value rule maps onto. */
+const SCALE_PREFIX: Record<string, string> = {
+  "no-raw-spacing": "space",
+  "no-raw-radius": "radius",
+  "no-raw-font": "font.size",
+};
+
+/** px value of a length (1rem/1em = 16px, 1pt = 4/3px), rounded to 2 decimals. */
+function toPx(n: number, unit: string): number {
+  const f = unit === "px" ? 1 : unit === "pt" ? 4 / 3 : 16;
+  return Math.round(n * f * 100) / 100;
+}
+
+/**
+ * The plain scale under `prefix` (e.g. `space.4`), as px. Only direct scale
+ * steps — aliases like `space.inset.md` are skipped so the suggestion is the
+ * canonical step, not whichever alias happens to share its value.
+ */
+function buildScale(theme: ThemeDefinition, prefix: string): Array<{ path: string; px: number }> {
+  const ctx = createContext(theme);
+  const depth = prefix.split(".").length + 1;
+  const out: Array<{ path: string; px: number }> = [];
+  for (const [path] of flattenTokens(theme.tokens)) {
+    if (!path.startsWith(prefix + ".") || path.split(".").length !== depth) continue;
+    let value: string;
+    try {
+      value = String(resolveToken(path, theme.defaultMode, ctx));
+    } catch {
+      continue;
+    }
+    const m = value.match(/^(\d*\.?\d+)(px|rem|em|pt)$/);
+    if (m) out.push({ path, px: toPx(Number(m[1]), m[2]) });
+  }
+  return out;
+}
+
 export interface SuggestFixResult {
   ruleId: string;
   fixable: boolean;
@@ -80,6 +116,45 @@ export function suggestFix(finding: Finding, theme: ThemeDefinition): SuggestFix
         description: `No token matches '${hex}'. Add it to the theme or pick the nearest semantic token.`,
       };
     }
+    case "no-raw-spacing":
+    case "no-raw-radius":
+    case "no-raw-font": {
+      const raw = finding.message.match(/'(\d*\.?\d+)(px|rem|em|pt)'/);
+      const prefix = SCALE_PREFIX[finding.ruleId];
+      if (!raw || finding.message.includes("font-family")) {
+        return {
+          ruleId: finding.ruleId,
+          fixable: false,
+          description: "Replace the literal with the matching token (var(--font-family-sans) for a font stack).",
+        };
+      }
+      const px = toPx(Number(raw[1]), raw[2]);
+      const scale = buildScale(theme, prefix);
+      const exact = scale.find((s) => s.px === px);
+      if (exact) {
+        const ref = `var(${cssVarName(exact.path)})`;
+        return {
+          ruleId: finding.ruleId,
+          fixable: true,
+          replacement: ref,
+          description: `Replace '${raw[0]}' with ${ref} (token ${exact.path}).`,
+        };
+      }
+      const nearest = [...scale].sort((a, b) => Math.abs(a.px - px) - Math.abs(b.px - px))[0];
+      return {
+        ruleId: finding.ruleId,
+        fixable: false,
+        description: nearest
+          ? `'${raw[0]}' is off-scale. Nearest token: var(${cssVarName(nearest.path)}) (${nearest.px}px) — pick it, or add a token.`
+          : `'${raw[0]}' has no matching token under ${prefix}.*.`,
+      };
+    }
+    case "no-raw-shadow":
+      return {
+        ruleId: finding.ruleId,
+        fixable: false,
+        description: "Replace the hand-written shadow with var(--elevation-card | -popover | -modal).",
+      };
     case "single-mode-strategy":
       return {
         ruleId: finding.ruleId,
@@ -102,6 +177,12 @@ export function suggestFix(finding: Finding, theme: ThemeDefinition): SuggestFix
         description: "Add the missing mode value / fix the reference, then re-validate.",
       };
     default:
-      return { ruleId: finding.ruleId, fixable: false, description: "No suggestion available." };
+      // Rules that carry their own hint (interactive-completeness, the Tailwind
+      // and Dart rules) — pass it through rather than claiming there is none.
+      return {
+        ruleId: finding.ruleId,
+        fixable: false,
+        description: finding.suggestedFix ?? "No suggestion available.",
+      };
   }
 }

@@ -10,6 +10,7 @@
 
 import { Stack } from "../tokens/types.js";
 import { ComponentSpec, INTERACTIVE_STATES } from "./types.js";
+import { EXTRA_COMPONENT_SPECS } from "./blueprints.js";
 
 const BUTTON_CSS = `/* Governed button — copy verbatim. States covered in EVERY mode via mode-scoped vars. */
 .btn {
@@ -28,7 +29,7 @@ const BUTTON_CSS = `/* Governed button — copy verbatim. States covered in EVER
               border-color var(--motion-exit) var(--easing-standard);
 }
 .btn:disabled { cursor: not-allowed; }
-.btn:focus-visible { outline: 2px solid; outline-offset: 2px; }
+.btn:focus-visible { outline: var(--focus-width) solid; outline-offset: var(--focus-offset); }
 
 .btn--primary {
   background: var(--button-primary-bg);
@@ -74,7 +75,7 @@ const INPUT_CSS = `/* Governed text input — copy verbatim. */
 }
 .input::placeholder { color: var(--input-placeholder); }
 .input:hover:not(:disabled)  { border-color: var(--color-text-muted); }
-.input:focus-visible         { outline: 2px solid var(--input-focus); outline-offset: 1px; border-color: var(--input-focus); }
+.input:focus-visible         { outline: var(--focus-width) solid var(--input-focus); outline-offset: var(--focus-offset); border-color: var(--input-focus); }
 .input:disabled              { background: var(--color-bg-subtle); color: var(--color-text-muted); cursor: not-allowed; }`;
 
 const CARD_CSS = `/* Governed card surface — copy verbatim. */
@@ -183,6 +184,7 @@ export const COMPONENT_SPECS: Record<string, ComponentSpec> = {
     notes: ["Surface color is mode-varying through card.bg -> color.bg.raised."],
     code: { "css-vars": CARD_CSS, vanilla: CARD_CSS, tailwind: CARD_TW },
   },
+  ...EXTRA_COMPONENT_SPECS,
 };
 
 export function listComponentNames(): string[] {

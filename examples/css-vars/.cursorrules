@@ -1,5 +1,5 @@
 # dsmcp design-system governance
 - Before writing UI: get_contract({ stack: "css-vars" }).
-- Use only approved tokens; never hardcode colors or raw spacing/radius/shadow.
-- Copy get_component_spec blueprints; cover hover/active/focus-visible/disabled in every mode (light, dark, high-contrast-dark).
-- One mode strategy: data-theme. Run "npx --yes dsmcp validate ." before finishing.
+- NEVER hardcode colors (hex/rgb/hsl), nor raw spacing/radius/shadow literals when a token exists.
+- Copy get_component_spec blueprints; cover the required states in every mode (light, dark, dim, midnight, high-contrast-light, high-contrast-dark, sepia, solarized-light, solarized-dark, nord, love, future, synthwave, sakura, forest, ocean, coffee, aurora).
+- Use a single mode strategy: `data-theme="<mode>"`. Run "npx --yes @shiroe_nguyen/dsmcp validate ." before finishing.

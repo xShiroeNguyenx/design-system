@@ -1,0 +1,30 @@
+/* Raw-value fixture — the validator MUST flag exactly the lines marked VIOLATION. */
+
+.card {
+  padding: 12px 18px;                 /* VIOLATION x2: no-raw-spacing (12px on-scale, 18px off-scale) */
+  margin: 0 auto;                     /* OK: 0 and keywords */
+  gap: 1rem;                          /* VIOLATION: no-raw-spacing */
+  border-radius: 6px;                 /* VIOLATION: no-raw-radius */
+  box-shadow: 0 4px 12px var(--x);    /* VIOLATION: no-raw-shadow (hand-written) */
+  font-size: 15px;                    /* VIOLATION: no-raw-font */
+  font-family: Arial, sans-serif;     /* VIOLATION: no-raw-font */
+}
+
+.ok {
+  padding: var(--space-3) var(--space-4);
+  margin-inline: auto;
+  gap: var(--space-2, 8px);           /* OK: literal is only a var() fallback */
+  border-radius: 50%;                 /* OK: percentage */
+  box-shadow: var(--elevation-card);
+  box-shadow: none;
+  font-size: 0.875em;                 /* OK: relative size */
+  font-size: clamp(var(--font-size-md), 4vw, var(--font-size-2xl));
+  font-family: var(--font-family-sans);
+  width: 320px;                       /* OK: layout, not scale */
+  border: 1px solid var(--color-border-default);
+  outline-offset: 2px;
+  --local-gap: 10px;                  /* OK: custom-property definition */
+}
+
+/* dsmcp-ignore no-raw-radius: optical correction for the logo mark */
+.logo { border-radius: 3px; }

@@ -1,37 +1,57 @@
 /**
- * generate_demo (PLAN §6 tool 8, §8.1). Produces a showcase that
- *  - renders every token (color swatches, spacing/radius/shadow scales,
- *    typography samples) and every governed component,
- *  - across ALL enabled color modes AND every typeface pack (two independent
- *    live switchers + side-by-side panels for each axis),
- *  - and stays validator-clean: colors are referenced via `var(--token)` only.
+ * generate_demo (PLAN §6 tool 8, §8.1). Produces the showcase SITE for a theme:
+ * a landing-style page that leads with what the system is and proves it live,
+ * then documents every token and governed component.
  *
- * NOT fully self-contained: when the theme declares Google-font type-packs, the
- * page <head> links fonts.googleapis.com. Offline, packs fall back to their
- * system stacks (the page still works, just without the web "vibe" fonts).
+ * Page order: hero → (product pitch, when `landing`) → mode gallery → governance
+ * in action → components → tokens → (install, when `landing`) → footer.
  *
- * Layout discipline (keeps the page golden):
+ * Two content flavours, same layout:
+ *  - default: living documentation for WHATEVER theme is active — what a team
+ *    generates for its own design system;
+ *  - `landing: true`: dsmcp's own product page (pitch, install, repo links). It
+ *    is opt-in because that copy advertises dsmcp, not the user's theme.
+ *
+ * The page is a golden fixture — the test suite validates the output and it
+ * must score 100/100 against the very rules it documents:
  *  - colors ONLY via `var(--token)`; token *paths* are printed as text, never
- *    resolved color/shadow values (a printed `#…` would fail the hex check),
- *  - color modes via `[data-theme]`, typefaces via `[data-type]` (no `.dark`,
- *    no `prefers-color-scheme` here — single mode strategy),
- *  - interactive widgets are ONLY the governed `.btn`/`.input`; demo.css adds no
- *    partial pseudo-state rules, so the flagship interactive rule stays quiet.
+ *    resolved color values, and `#` in sample code is entity-encoded,
+ *  - spacing / radius / shadow / font via tokens (see demo-css.ts),
+ *  - color modes via `[data-theme]`, typefaces via `[data-type]`,
+ *  - real controls are the governed components; nothing is restyled ad hoc.
+ *
+ * NOT fully self-contained: when the theme declares Google-font type-packs the
+ * <head> links fonts.googleapis.com; offline, packs fall back to system stacks.
  */
 
 import { ModeName, ThemeDefinition } from "../tokens/types.js";
-import { cssVarName } from "../adapters/css-vars/naming.js";
+import { createContext, flattenTokens, resolveToken } from "../tokens/resolver.js";
+import { modeBrightness } from "../tokens/brightness.js";
+import { cssVarName, toCssValue } from "../adapters/css-vars/naming.js";
 import { emitCssVars, emitComponentCss, emitTypeThemeCss, googleFontsLinks } from "../adapters/css-vars/emit.js";
+import { COMPONENT_SPECS } from "../components/specs.js";
+import { CONTRAST_PAIRS, AA_LARGE, AA_NORMAL, contrastRatio } from "../rules/contrast.js";
+import { RULE_DEFS } from "../rules/defs.js";
+import { validateCode } from "../rules/engine.js";
+import { suggestFix } from "../rules/fix.js";
 import { emitSwitcherJs } from "./switcher.js";
 import { GeneratedFile } from "../util/files.js";
+import { packageVersion } from "../util/version.js";
+import { DEMO_CSS } from "./demo-css.js";
+import { DEMO_JS } from "./demo-js.js";
 
 export interface DemoOptions {
   stack: "css-vars" | "vanilla";
   modes?: ModeName[];
   /**
-   * Append dsmcp's own mcprush listing card as a page footer. Opt-in (default
-   * off): the card advertises the dsmcp package, so it belongs on dsmcp's
-   * published showcase, not on demos users generate for their own themes.
+   * Render dsmcp's own product landing content (pitch, install, repo links)
+   * around the documentation. Opt-in (default off): a demo generated for a
+   * team's theme should describe that theme, not advertise dsmcp.
+   */
+  landing?: boolean;
+  /**
+   * Append dsmcp's own mcprush listing card to the footer. Opt-in (default
+   * off) for the same reason as `landing`.
    */
   listingBadge?: boolean;
 }
@@ -41,6 +61,11 @@ export interface DemoResult {
   defaultMode: ModeName;
   files: GeneratedFile[];
 }
+
+const PKG = "@shiroe_nguyen/dsmcp";
+const REPO_URL = "https://github.com/xShiroeNguyenx/design-system";
+const NPM_URL = `https://www.npmjs.com/package/${PKG}`;
+const LISTING_URL = "https://mcprush.com/xshiroenguyenx/dsmcp";
 
 /** A flattened token leaf carrying its DTCG type, inherited from ancestors. */
 interface Leaf {
@@ -54,11 +79,7 @@ interface Leaf {
  * (DTCG type inheritance). The shared `flattenTokens` deliberately drops group
  * `$type`, so the demo carries its own walk to select scales by type.
  */
-function collectLeaves(
-  tree: Record<string, unknown>,
-  prefix = "",
-  inherited?: string
-): Leaf[] {
+function collectLeaves(tree: Record<string, unknown>, prefix = "", inherited?: string): Leaf[] {
   const out: Leaf[] = [];
   const groupType = typeof tree.$type === "string" ? tree.$type : inherited;
   for (const [key, node] of Object.entries(tree)) {
@@ -76,221 +97,587 @@ function collectLeaves(
   return out;
 }
 
+/**
+ * Escape text for HTML. `#` is entity-encoded too: sample code shown on the
+ * page contains hex colors, and the page must stay free of literal `#rrggbb`.
+ */
 const esc = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/#/g, "&#35;");
 
-/** A primitive's literal value, but only when it is safe to print as text. */
+/** A literal value, but only when it is safe and useful to print as text. */
 function valueText(value: unknown): string {
   if (typeof value === "number") return String(value);
-  // Skip references ("{…}"), composites (objects), and anything with a `#`
-  // (resolved color/shadow values would trip the golden-fixture hex check).
-  if (typeof value === "string" && !value.includes("#") && !value.includes("{")) {
-    return value;
-  }
+  if (Array.isArray(value)) return toCssValue(value as never);
+  // References ("{…}") and composites are not literals; skip them.
+  if (typeof value === "string" && !value.includes("{")) return value;
   return "";
 }
 
+const plural = (n: number, one: string, many = one + "s"): string => `${n} ${n === 1 ? one : many}`;
+
 // ---------------------------------------------------------------------------
-// Section builders
+// Shared building blocks
 // ---------------------------------------------------------------------------
 
-function section(eyebrow: string, title: string, desc: string, body: string): string {
-  const id = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  return `<section class="section" id="${id}">
-    <div class="section__head">
-      <span class="eyebrow">${eyebrow}</span>
-      <h2>${title}</h2>
-      <p class="section__desc">${desc}</p>
+interface SectionOpts {
+  id: string;
+  eyebrow: string;
+  title: string;
+  desc: string;
+  body: string;
+  tint?: boolean;
+}
+
+function section(o: SectionOpts): string {
+  return `<section class="section${o.tint ? " section--tint" : ""}" id="${o.id}">
+    <div class="wrap">
+      <div class="section__head">
+        <span class="eyebrow">${o.eyebrow}</span>
+        <h2>${o.title}</h2>
+        <p class="section__desc">${o.desc}</p>
+      </div>
+      ${o.body}
     </div>
-    ${body}
   </section>`;
 }
 
-function swatch(path: string): string {
-  const label = path.replace(/^color\./, "");
-  return `<figure class="swatch" title="${esc(path)}">
-      <span class="swatch__chip" style="background:var(${cssVarName(path)})"></span>
-      <figcaption class="swatch__name">${esc(label)}</figcaption>
-    </figure>`;
-}
-
-function paletteSection(leaves: Leaf[]): string {
-  const items = leaves
-    .filter((l) => l.type === "color" && typeof l.value === "string")
-    .map((l) => swatch(l.path))
-    .join("\n");
-  return section(
-    "Color",
-    "Palette",
-    "Primitive color scale — the raw values. Components never reference these directly; they go through semantic roles.",
-    `<div class="swatch-grid">${items}</div>`
-  );
-}
-
-const SEMANTIC_GROUPS: Array<[string, string]> = [
-  ["bg", "Background"],
-  ["text", "Text"],
-  ["border", "Border"],
-  ["action", "Action"],
-];
-
-function semanticColorSection(leaves: Leaf[]): string {
-  const semantic = leaves.filter(
-    (l) => l.type === "color" && typeof l.value === "object"
-  );
-  const groups = SEMANTIC_GROUPS.map(([key, title]) => {
-    const items = semantic.filter((l) => l.path.split(".")[1] === key);
-    if (!items.length) return "";
-    return `<div class="group">
-        <h3 class="group__title">${title}</h3>
-        <div class="swatch-grid">${items.map((l) => swatch(l.path)).join("\n")}</div>
-      </div>`;
-  }).join("\n");
-  return section(
-    "Color",
-    "Semantic roles",
-    "Role-based tokens that swap per mode. These are what components and app code must use — switch the mode and every surface follows.",
-    groups
-  );
-}
-
-/** A scale row with a visual demo + token path + (optional) literal value. */
-function metric(visual: string, path: string, value: string): string {
-  const valHtml = value ? `<span class="metric__val">${esc(value)}</span>` : "";
-  return `<div class="metric">
-      <div class="metric__demo">${visual}</div>
-      <div class="metric__info"><code class="metric__path">${esc(path)}</code>${valHtml}</div>
+let codeSeq = 0;
+/** A titled code block with a copy button. */
+function codeBlock(label: string, code: string): string {
+  const id = `code-${++codeSeq}`;
+  return `<div class="code">
+      <div class="code__bar"><span>${esc(label)}</span><button class="btn btn--secondary btn--sm" type="button" data-copy-from="${id}">Copy</button></div>
+      <pre><code id="${id}">${esc(code)}</code></pre>
     </div>`;
 }
 
-function spacingSection(leaves: Leaf[]): string {
-  const items = leaves
-    .filter((l) => l.path.split(".")[0] === "space" && l.path.split(".").length === 2)
-    .map((l) =>
-      metric(
-        `<span class="bar" style="width:var(${cssVarName(l.path)})"></span>`,
-        l.path,
-        valueText(l.value)
-      )
-    )
-    .join("\n");
-  return section(
-    "Dimension",
-    "Spacing",
-    "The spacing scale, used for padding, gaps and layout rhythm.",
-    `<div class="metrics">${items}</div>`
-  );
-}
+const ICONS: Record<string, string> = {
+  contract: `<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7"/><path d="M9 17h5"/>`,
+  shield: `<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>`,
+  modes: `<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 7h6"/><path d="M12 12h8"/><path d="M12 17h6"/>`,
+  pointer: `<path d="M5 3l14 8-6 2-2 6z"/>`,
+  layers: `<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17l9 5 9-5"/>`,
+  import: `<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>`,
+};
+const icon = (name: string): string =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-function radiusSection(leaves: Leaf[]): string {
-  const items = leaves
-    .filter((l) => l.path.split(".")[0] === "radius" && l.path.split(".").length === 2)
-    .map((l) =>
-      metric(
-        `<span class="radius-box" style="border-radius:var(${cssVarName(l.path)})"></span>`,
-        l.path,
-        valueText(l.value)
-      )
-    )
-    .join("\n");
-  return section(
-    "Dimension",
-    "Radius",
-    "Corner-radius scale for controls and surfaces.",
-    `<div class="metrics">${items}</div>`
-  );
-}
+// ---------------------------------------------------------------------------
+// Hero + product sections
+// ---------------------------------------------------------------------------
 
-function shadowSection(leaves: Leaf[]): string {
-  const items = leaves
-    .filter((l) => l.type === "shadow" && l.path.split(".")[0] === "shadow")
-    .map((l) =>
-      metric(
-        `<span class="shadow-box" style="box-shadow:var(${cssVarName(l.path)})"></span>`,
-        l.path,
-        ""
-      )
-    )
-    .join("\n");
-  return section(
-    "Elevation",
-    "Shadow",
-    "Elevation scale — applied via box-shadow to lift surfaces off the page.",
-    `<div class="metrics">${items}</div>`
-  );
-}
-
-function typographySection(leaves: Leaf[]): string {
-  const items = leaves
-    .filter((l) => l.type === "fontSize" && l.path.split(".")[0] === "font")
-    .map((l) => {
-      const sample = `<div class="type-row__sample" style="font-size:var(${cssVarName(l.path)})">The quick brown fox jumps over the lazy dog</div>`;
-      const value = valueText(l.value);
-      const valHtml = value ? `<span class="metric__val">${esc(value)}</span>` : "";
-      return `<div class="type-row">
-        ${sample}
-        <div class="metric__info"><code class="metric__path">${esc(l.path)}</code>${valHtml}</div>
-      </div>`;
-    })
-    .join("\n");
-  return section(
-    "Type",
-    "Typography",
-    "Font-size scale, rendered in the system sans stack.",
-    `<div class="type-list">${items}</div>`
-  );
-}
-
-function componentsSection(): string {
-  return section(
-    "Components",
-    "Components",
-    "Governed components — copy these blueprints verbatim. Every interactive state is covered in every mode.",
-    `<div class="card">
-      <p class="card__title">Card surface with the governed components.</p>
-      <div class="btn-row">
-        <button class="btn btn--primary" type="button">Primary</button>
-        <button class="btn btn--secondary" type="button">Secondary</button>
-        <button class="btn btn--danger" type="button">Danger</button>
-        <button class="btn btn--primary" type="button" disabled>Disabled</button>
+/** The live preview window in the hero: governed components in the current mode. */
+function heroWindow(): string {
+  return `<div class="window" aria-label="Live preview of governed components">
+      <div class="window__bar">
+        <span class="window__dot"></span><span class="window__dot"></span><span class="window__dot"></span>
+        <span class="window__title">live preview — mode: <code data-current-mode></code></span>
       </div>
-      <label class="field">Email<input class="input" type="email" placeholder="you@example.com" /></label>
-    </div>`
-  );
+      <div class="window__body">
+        <div class="row">
+          <button class="btn btn--primary" type="button">Primary</button>
+          <button class="btn btn--secondary" type="button">Secondary</button>
+          <button class="btn btn--danger" type="button">Danger</button>
+        </div>
+        <label class="field">Email<input class="input" type="email" placeholder="you@example.com" /></label>
+        <div class="row">
+          <span class="badge badge--success">Passing</span>
+          <span class="badge badge--warning">Review</span>
+          <span class="badge badge--info">Info</span>
+          <span class="badge">Neutral</span>
+        </div>
+        <div class="row">
+          <label class="check"><input class="switch" type="checkbox" role="switch" checked /> Notifications</label>
+          <label class="check"><input class="checkbox" type="checkbox" checked /> Remember me</label>
+        </div>
+        <div class="alert alert--success" role="status"><span class="alert__title">Every state, every mode</span>Switch the mode — nothing here is restyled by hand.</div>
+      </div>
+    </div>`;
+}
+
+function hero(theme: ThemeDefinition, modes: ModeName[], landing: boolean): string {
+  const types = theme.typeThemes?.length ?? 0;
+  const copy = landing
+    ? `<span class="pill"><span class="pill__dot"></span>MCP server · CLI · CI hooks — v${esc(packageVersion())}</span>
+        <h1>Design tokens your AI <span class="hero__mark">can’t ignore</span>.</h1>
+        <p class="lede">dsmcp is a contract plus an enforcement layer for design systems. An MCP server tells the model exactly which tokens, components and states exist — and a CLI, pre-commit hook and CI gate reject whatever drifts, whether or not the model cooperated.</p>
+        <div class="hero__cta">
+          <a class="btn btn--primary btn--lg" href="#install">Get started</a>
+          <a class="btn btn--secondary btn--lg" href="${REPO_URL}">View on GitHub</a>
+        </div>
+        <div class="cmd"><span class="cmd__prompt">$</span><code>npx -y ${PKG} doctor</code><button class="btn btn--secondary btn--sm" type="button" data-copy="npx -y ${PKG} doctor">Copy</button></div>`
+    : `<span class="pill"><span class="pill__dot"></span>Living documentation</span>
+        <h1>${esc(theme.name)} — <span class="hero__mark">design system</span></h1>
+        <p class="lede">Every token and governed component across ${plural(modes.length, "color mode")}${types ? ` × ${plural(types, "typeface")}` : ""}. Switch the mode and the whole page follows — it is built from the same tokens it documents, with zero hardcoded values.</p>
+        <div class="hero__cta">
+          <a class="btn btn--primary btn--lg" href="#components">Components</a>
+          <a class="btn btn--secondary btn--lg" href="#tokens">Browse tokens</a>
+        </div>`;
+  return `<section class="hero">
+    <div class="wrap hero__inner">
+      <div class="hero__copy">
+        ${copy}
+      </div>
+      ${heroWindow()}
+    </div>
+  </section>`;
+}
+
+function stats(theme: ThemeDefinition, modes: ModeName[]): string {
+  const items: Array<[string, string]> = [
+    [String(modes.length), "color modes"],
+    [String(theme.typeThemes?.length ?? 0), "typefaces"],
+    [String(flattenTokens(theme.tokens).size), "design tokens"],
+    [String(Object.keys(COMPONENT_SPECS).length), "governed components"],
+    [String(RULE_DEFS.length), "enforced rules"],
+  ];
+  return `<div class="wrap"><div class="stats">${items
+    .filter(([n]) => n !== "0")
+    .map(([n, label]) => `<div class="stat"><span class="stat__num">${n}</span><span class="stat__label">${label}</span></div>`)
+    .join("")}</div></div>`;
+}
+
+function whySection(modes: ModeName[]): string {
+  const features: Array<[icon: string, title: string, body: string, wide?: boolean]> = [
+    ["contract", "A contract, not a suggestion", "<code>get_contract</code> hands the model the approved tokens, the rules it will be judged by, and a paste-ready instruction block — before it writes a line of UI.", true],
+    ["shield", "Enforcement that runs without the AI", "“The AI can call a tool” is not “the AI complies”. <code>dsmcp validate</code> exits 1 on a violation from a pre-commit hook, a CI job or a Claude Code Stop-hook.", true],
+    ["modes", `${modes.length} modes, one strategy`, "Every token resolves in every mode and every text/background pair is checked against WCAG AA per mode. One mechanism: <code>data-theme</code>."],
+    ["pointer", "Interactive completeness", "The flagship rule: every button, link and field must define hover, active, focus-visible and disabled — so no state is forgotten in some mode."],
+    ["layers", "Four stacks", "CSS variables, Tailwind, vanilla CSS and Flutter share one token model. Rules are stack-aware, so a Tailwind project is never “passed” by CSS rules."],
+    ["import", "Bring your own theme", "Import existing CSS variables or a Tailwind config, or run <code>dsmcp theme-init</code> and edit the JSON. Gaps are reported, not hidden.", true],
+    ["contract", "Fixes, not just findings", "<code>suggest_fix</code> maps a raw color or off-scale length back to the exact token — deterministic where it can be, honest where it cannot.", true],
+  ];
+  const cards = features
+    .map(
+      ([ic, title, body, wide]) => `<article class="feature${wide ? " feature--wide" : ""}">
+        <span class="feature__icon">${icon(ic)}</span>
+        <h3>${title}</h3>
+        <p>${body}</p>
+      </article>`
+    )
+    .join("\n");
+  return section({
+    id: "why",
+    eyebrow: "Why dsmcp",
+    title: "Generated UI drifts. Governance stops it.",
+    desc: "Models guess: a slightly different blue, a 13px padding, a button with no focus ring in dark mode. dsmcp replaces guessing with a contract — and checks the result.",
+    body: `<div class="bento">${cards}</div>`,
+  });
+}
+
+function howSection(): string {
+  const steps: Array<[string, string]> = [
+    ["The model reads the contract", "Over MCP it calls <code>get_contract</code>, then <code>get_component_spec</code> to copy a governed blueprint instead of inventing styles."],
+    ["It builds with tokens", "<code>list_tokens</code> and <code>resolve_token</code> answer “which token, in which mode?”. <code>validate_code</code> lets it check its own work mid-task."],
+    ["The gate has the last word", "The same engine runs as a CLI in pre-commit and CI. A raw hex, an off-scale radius or a missing state fails the build, deterministically."],
+  ];
+  return section({
+    id: "how",
+    eyebrow: "How it works",
+    title: "One engine, three façades.",
+    desc: "All logic lives in a pure TypeScript engine. MCP suggests, the CLI checks, hooks enforce — they can never disagree, because they are the same code.",
+    tint: true,
+    body: `<div class="steps">${steps.map(([t, b]) => `<div class="step"><h3>${t}</h3><p>${b}</p></div>`).join("")}</div>`,
+  });
+}
+
+function installSection(): string {
+  const mac = `{
+  "mcpServers": {
+    "dsmcp": { "command": "npx", "args": ["-y", "-p", "${PKG}", "dsmcp-mcp"] }
+  }
+}`;
+  const win = `{
+  "mcpServers": {
+    "dsmcp": { "command": "cmd", "args": ["/c", "npx", "-y", "-p", "${PKG}", "dsmcp-mcp"] }
+  }
+}`;
+  const cli = `npx -y ${PKG} scaffold --out . --stack css-vars
+npx -y ${PKG} validate .`;
+  const own = `npx -y ${PKG} theme-init --out ./design/theme
+npx -y ${PKG} doctor`;
+  const tabs: Array<[id: string, label: string, body: string]> = [
+    ["mac", "MCP · macOS / Linux", codeBlock(".mcp.json", mac) + `<p class="install__note">Works in Claude Code, Cursor, VS Code and any MCP client that reads this shape.</p>`],
+    ["win", "MCP · Windows", codeBlock(".mcp.json", win) + `<p class="install__note">Windows clients cannot always spawn <code>npx.cmd</code> directly, hence the <code>cmd /c</code> wrapper.</p>`],
+    ["cli", "CLI + hooks", codeBlock("terminal", cli) + `<p class="install__note"><code>scaffold</code> writes the tokens, governed components, agent rules, and the pre-commit / CI wiring that runs <code>validate</code>.</p>`],
+    ["own", "Your own theme", codeBlock("terminal", own) + `<p class="install__note"><code>theme-init</code> copies the default theme as editable JSON and points <code>theme-governance.config.json</code> at it. Every command and MCP tool then governs your tokens.</p>`],
+  ];
+  const tabList = tabs
+    .map(
+      ([id, label], i) =>
+        `<button class="tab" type="button" role="tab" id="install-tab-${id}" aria-controls="install-panel-${id}" aria-selected="${i === 0}"${i === 0 ? "" : ' tabindex="-1"'}>${label}</button>`
+    )
+    .join("");
+  const panels = tabs
+    .map(
+      ([id, , body], i) =>
+        `<div class="tabs__panel install" role="tabpanel" id="install-panel-${id}" aria-labelledby="install-tab-${id}"${i === 0 ? "" : " hidden"}>${body}</div>`
+    )
+    .join("\n");
+  return section({
+    id: "install",
+    eyebrow: "Install",
+    title: "Running in a minute.",
+    desc: "No account, no API key, nothing leaves your machine — it is a local stdio server and a CLI.",
+    tint: true,
+    body: `<div class="tabs" role="tablist" aria-label="Install options">${tabList}</div>\n${panels}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Modes
+// ---------------------------------------------------------------------------
+
+function modesSection(theme: ThemeDefinition, modes: ModeName[]): string {
+  const ctx = createContext(theme);
+  const tiles = modes
+    .map(
+      (m) => `<button class="mode-tile" type="button" data-theme="${esc(m)}" data-set-mode="${esc(m)}" aria-pressed="false">
+        <span class="mode-tile__art">
+          <span class="mode-tile__line"></span>
+          <span class="mode-tile__line mode-tile__line--muted"></span>
+          <span class="mode-tile__chips"><span class="mode-tile__chip"></span><span class="mode-tile__chip mode-tile__chip--2"></span><span class="mode-tile__chip mode-tile__chip--3"></span></span>
+        </span>
+        <span class="mode-tile__name">${esc(m)}<span class="mode-tile__kind">${modeBrightness(theme, m, ctx)}</span></span>
+      </button>`
+    )
+    .join("\n");
+  return section({
+    id: "modes",
+    eyebrow: "Modes",
+    title: `${plural(modes.length, "mode")}. Pick one — the page repaints.`,
+    desc: "Each tile is painted by that mode’s own tokens. Click to apply it to the whole page; your choice is remembered.",
+    body: `<div class="mode-grid">${tiles}</div>`,
+  });
 }
 
 /** A read-only panel showing every mode at once, each in its own data-theme scope. */
-function sideBySideSection(modes: ModeName[]): string {
+function sideBySide(modes: ModeName[]): string {
   const panels = modes
     .map(
-      (m) => `<div class="mode-card" data-theme="${m}">
+      (m) => `<div class="mode-card" data-theme="${esc(m)}">
       <div class="mode-card__bar"><code>${esc(m)}</code></div>
       <div class="mode-card__body">
-        <div class="btn-row">
+        <div class="row">
           <button class="btn btn--primary" type="button">Primary</button>
           <button class="btn btn--secondary" type="button">Secondary</button>
           <button class="btn btn--primary" type="button" disabled>Disabled</button>
         </div>
         <label class="field">Field<input class="input" placeholder="text" /></label>
+        <div class="row"><span class="badge badge--success">ok</span><span class="badge badge--danger">error</span><span class="badge">neutral</span></div>
       </div>
     </div>`
     )
     .join("\n");
-  return section(
-    "Modes",
-    "All modes side-by-side",
-    "The same governed components rendered in every enabled mode at once — the at-a-glance proof that nothing drifts between modes.",
-    `<div class="modes">${panels}</div>`
-  );
+  return `<h3 class="subhead">All modes, side by side</h3>
+      <p class="subdesc">The same governed markup rendered in every mode at once — the at-a-glance proof that nothing drifts between modes.</p>
+      <div class="modes">${panels}</div>`;
 }
 
-/** Showcase the TYPEFACE axis: each font-pack rendered in its own data-type scope. */
-function typefaceSection(theme: ThemeDefinition): string {
+// ---------------------------------------------------------------------------
+// Governance in action (real validator output, computed at generation time)
+// ---------------------------------------------------------------------------
+
+const DRIFT_CSS = `.promo {
+  background: #3b82f6;
+  padding: 12px 18px;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  font-family: Arial, sans-serif;
+}
+.promo button:hover { background: #1d4ed8; }`;
+
+const GOVERNED_CSS = `.promo {
+  background: var(--color-action-primary-bg);
+  color: var(--color-action-primary-fg);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--elevation-card);
+  font-family: var(--font-family-sans);
+}
+/* the button is the governed .btn:
+   its states already cover every mode */`;
+
+function governanceSection(theme: ThemeDefinition): string {
+  const drift = validateCode({ stack: "css-vars", code: DRIFT_CSS, path: "promo.css" });
+  const fixed = validateCode({ stack: "css-vars", code: GOVERNED_CSS, path: "promo.css" });
+  const findings = drift.findings
+    .map((f) => {
+      const fix = suggestFix(f, theme);
+      const tone = f.severity === "error" ? "badge--danger" : "badge--warning";
+      return `<li class="finding">
+          <span class="finding__head"><span class="badge ${tone}">${f.severity}</span><code class="finding__rule">${esc(f.ruleId)}</code></span>
+          <span>${esc(f.message)}</span>
+          <span class="finding__fix">${fix.fixable ? "fix: " : "hint: "}${esc(fix.description)}</span>
+        </li>`;
+    })
+    .join("\n");
+  const verdict = (r: typeof drift, label: string) =>
+    `<div class="verdict"><span>${label}<br /><span class="verdict__score">${r.score}/100</span></span><span class="badge ${r.pass ? "badge--success" : "badge--danger"}">${r.pass ? "PASS — exit 0" : "FAIL — exit 1"}</span><span>${plural(r.errors, "error")}, ${plural(r.warnings, "warning")}</span></div>`;
+  return section({
+    id: "governance",
+    eyebrow: "Governance in action",
+    title: "Drift goes in. Findings come out.",
+    desc: "This is real output: the snippet on the left was run through the validator when this page was generated. Nothing here is mocked.",
+    tint: true,
+    body: `<div class="gov">
+      <div class="gov__col">
+        ${codeBlock("promo.css — what a model writes unprompted", DRIFT_CSS)}
+        ${verdict(drift, "dsmcp validate")}
+        <ul class="findings">${findings}</ul>
+      </div>
+      <div class="gov__col">
+        ${codeBlock("promo.css — the governed version", GOVERNED_CSS)}
+        ${verdict(fixed, "dsmcp validate")}
+        <div class="alert alert--info" role="note"><span class="alert__title">Same check, three places</span>The model can run it mid-task (<code>validate_code</code>), you can run it locally (<code>dsmcp validate</code>), and CI runs it on every push.</div>
+      </div>
+    </div>`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------
+
+/** Live preview markup per governed component (stack = vertical layout). */
+const PREVIEWS: Record<string, { html: string; stack?: boolean }> = {
+  button: {
+    html: `<button class="btn btn--primary" type="button">Primary</button>
+        <button class="btn btn--secondary" type="button">Secondary</button>
+        <button class="btn btn--danger" type="button">Danger</button>
+        <button class="btn btn--primary" type="button" disabled>Disabled</button>`,
+  },
+  input: {
+    stack: true,
+    html: `<label class="field">Email<input class="input" type="email" placeholder="you@example.com" /></label>
+        <label class="field">Disabled<input class="input" value="read only" disabled /></label>`,
+  },
+  card: { stack: true, html: `<div class="card">A raised surface. Background, border, radius and shadow all come from tokens.</div>` },
+  badge: {
+    html: `<span class="badge">Neutral</span><span class="badge badge--success">Success</span><span class="badge badge--warning">Warning</span><span class="badge badge--info">Info</span><span class="badge badge--danger">Danger</span>`,
+  },
+  alert: {
+    stack: true,
+    html: `<div class="alert alert--success" role="status"><span class="alert__title">Saved</span>Your changes are live.</div>
+        <div class="alert alert--danger" role="alert"><span class="alert__title">Payment failed</span>Check the card number and try again.</div>`,
+  },
+  select: {
+    stack: true,
+    html: `<label class="field">Plan<select class="select"><option>Starter</option><option>Team</option><option>Enterprise</option></select></label>`,
+  },
+  checkbox: {
+    html: `<label class="check"><input class="checkbox" type="checkbox" checked /> Checked</label>
+        <label class="check"><input class="checkbox" type="checkbox" /> Unchecked</label>
+        <label class="check"><input class="checkbox" type="checkbox" disabled /> Disabled</label>`,
+  },
+  switch: {
+    html: `<label class="check"><input class="switch" type="checkbox" role="switch" checked /> On</label>
+        <label class="check"><input class="switch" type="checkbox" role="switch" /> Off</label>
+        <label class="check"><input class="switch" type="checkbox" role="switch" disabled /> Disabled</label>`,
+  },
+  tabs: {
+    stack: true,
+    html: `<div class="tabs" role="tablist" aria-label="Example tabs">
+          <button class="tab" type="button" role="tab" id="ex-tab-1" aria-controls="ex-panel-1" aria-selected="true">Overview</button>
+          <button class="tab" type="button" role="tab" id="ex-tab-2" aria-controls="ex-panel-2" aria-selected="false" tabindex="-1">Activity</button>
+          <button class="tab" type="button" role="tab" disabled>Locked</button>
+        </div>
+        <div class="tabs__panel" role="tabpanel" id="ex-panel-1" aria-labelledby="ex-tab-1">Overview panel.</div>
+        <div class="tabs__panel" role="tabpanel" id="ex-panel-2" aria-labelledby="ex-tab-2" hidden>Activity panel.</div>`,
+  },
+  modal: { html: `<button class="btn btn--secondary" type="button" data-open-dialog="demo-modal">Open dialog</button>` },
+  tooltip: {
+    html: `<span class="tooltip"><button class="btn btn--secondary" type="button" aria-describedby="ex-tip">Hover or focus me</button><span class="tooltip__bubble" role="tooltip" id="ex-tip">Copied from the blueprint</span></span>`,
+  },
+  table: {
+    stack: true,
+    html: `<div class="table-scroll"><table class="table">
+          <thead><tr><th scope="col">Rule</th><th scope="col">Severity</th></tr></thead>
+          <tbody><tr><td>no-raw-color</td><td><span class="badge badge--danger">error</span></td></tr><tr><td>no-raw-spacing</td><td><span class="badge badge--warning">warning</span></td></tr></tbody>
+        </table></div>`,
+  },
+  link: { html: `<p>Read the <a class="link" href="#governance">governance rules</a> before you ship.</p>` },
+};
+
+function componentsSection(modes: ModeName[]): string {
+  const cards = Object.values(COMPONENT_SPECS)
+    .map((spec) => {
+      const preview = PREVIEWS[spec.name];
+      const code = spec.code["css-vars"];
+      const states = spec.states.filter((s) => s !== "default");
+      return `<article class="specimen">
+        <div class="specimen__head">
+          <span class="specimen__name"><code>${esc(spec.name)}</code>${spec.interactive ? `<span class="badge badge--info">interactive</span>` : `<span class="badge">static</span>`}</span>
+          <span class="specimen__desc">${esc(spec.description)}</span>
+        </div>
+        ${preview ? `<div class="specimen__stage${preview.stack ? " specimen__stage--stack" : ""}">${preview.html}</div>` : ""}
+        ${states.length ? `<div class="specimen__meta">${states.map((s) => `<span class="state">${esc(s)}</span>`).join("")}</div>` : ""}
+        ${code ? `<details><summary>Blueprint CSS</summary><pre><code>${esc(code)}</code></pre></details>` : ""}
+      </article>`;
+    })
+    .join("\n");
+  return section({
+    id: "components",
+    eyebrow: "Components",
+    title: "Blueprints the model copies instead of inventing.",
+    desc: "Each one is served by <code>get_component_spec</code> with its token bindings and required states. Try them — hover, press, tab through, then switch the mode.",
+    body: `<div class="specimens">${cards}</div>
+      <dialog class="modal" id="demo-modal" aria-labelledby="demo-modal-title">
+        <div class="modal__header" id="demo-modal-title">Delete this theme?</div>
+        <div class="modal__body">A native <code>&lt;dialog&gt;</code>: focus is trapped, Esc closes it, and the scrim is a token.</div>
+        <form class="modal__footer" method="dialog">
+          <button class="btn btn--secondary" type="submit">Cancel</button>
+          <button class="btn btn--danger" type="submit">Delete</button>
+        </form>
+      </dialog>
+      ${sideBySide(modes)}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tokens
+// ---------------------------------------------------------------------------
+
+/** A click-to-copy color swatch. */
+function swatch(path: string): string {
+  const ref = `var(${cssVarName(path)})`;
+  return `<button class="token" type="button" data-token="${esc(path.toLowerCase())}" data-copy="${esc(ref)}" title="Copy ${esc(ref)}">
+        <span class="token__chip" style="background:${ref}"></span>
+        <span class="token__name">${esc(path.replace(/^color\./, "")).replace(/\./g, ".<wbr />")}</span>
+      </button>`;
+}
+
+/** A click-to-copy scale row: a visual + the token path + its literal value. */
+function metric(visual: string, path: string, value: string): string {
+  const ref = `var(${cssVarName(path)})`;
+  return `<button class="token token--row" type="button" data-token="${esc(path.toLowerCase())}" data-copy="${esc(ref)}" title="Copy ${esc(ref)}">
+        <span class="metric__demo">${visual}</span>
+        <span class="metric__info"><code class="metric__path">${esc(path)}</code>${value ? `<span class="metric__val">${esc(value)}</span>` : ""}</span>
+      </button>`;
+}
+
+function group(title: string, body: string): string {
+  return `<div class="group" data-token-group><h4 class="group__title">${esc(title)}</h4>${body}</div>`;
+}
+
+/** Is this color leaf a primitive (a literal), as opposed to a role (reference / mode map)? */
+const isPrimitiveColor = (l: Leaf): boolean => typeof l.value === "string" && !l.value.includes("{");
+
+function colorGroups(leaves: Leaf[], primitive: boolean): string {
+  const colors = leaves.filter((l) => l.type === "color" && l.path.startsWith("color.") && isPrimitiveColor(l) === primitive);
+  const families = new Map<string, Leaf[]>();
+  for (const l of colors) {
+    const parts = l.path.split(".");
+    // `color.white` has no family of its own — collect loose leaves under "base".
+    const fam = parts.length > 2 ? parts[1] : "base";
+    families.set(fam, [...(families.get(fam) ?? []), l]);
+  }
+  return [...families].map(([fam, items]) => group(fam, `<div class="swatch-grid">${items.map((l) => swatch(l.path)).join("\n")}</div>`)).join("\n");
+}
+
+/** Declared text/background pairs with their ratio in every mode (read live by demo.js). */
+function contrastTable(theme: ThemeDefinition, modes: ModeName[], defaultMode: ModeName): string {
+  const ctx = createContext(theme);
+  const rows = CONTRAST_PAIRS.map((pair) => {
+    const ratios: Record<string, number> = {};
+    for (const mode of modes) {
+      try {
+        const r = contrastRatio(String(resolveToken(pair.fg, mode, ctx)), String(resolveToken(pair.bg, mode, ctx)));
+        ratios[mode] = Math.round(r * 100) / 100;
+      } catch {
+        // unresolved or non-hex in this mode — left out; the page shows "n/a".
+      }
+    }
+    if (!Object.keys(ratios).length) return "";
+    const min = pair.large ? AA_LARGE : AA_NORMAL;
+    const initial = ratios[defaultMode];
+    const short = (p: string) => p.replace(/^color\./, "");
+    return `<div class="contrast__row" data-ratios="${esc(JSON.stringify(ratios))}" data-min="${min}">
+        <span class="contrast__sample" style="background:var(${cssVarName(pair.bg)});color:var(${cssVarName(pair.fg)})">Aa</span>
+        <span class="contrast__info">
+          <span class="contrast__pair">${esc(short(pair.fg))} on ${esc(short(pair.bg))}</span>
+          <span class="contrast__ratio"><span data-ratio>${initial !== undefined ? initial.toFixed(2) + ":1" : "n/a"}</span><span class="badge ${initial !== undefined && initial >= min ? "badge--success" : "badge--danger"}" data-verdict>${initial !== undefined && initial >= min ? "AA pass" : "AA fail"}</span></span>
+        </span>
+      </div>`;
+  })
+    .filter(Boolean)
+    .join("\n");
+  if (!rows) return "";
+  return `<h3 class="subhead">Contrast, checked per mode</h3>
+      <p class="subdesc">These are the pairs the <code>contrast-aa</code> rule enforces. The ratios below are for the current mode (<code data-current-mode></code>) — switch modes and they update.</p>
+      <div class="contrast">${rows}</div>`;
+}
+
+/** Plain two-segment scale under `root` (`space.4`, `radius.md`), in declared order. */
+const scale = (leaves: Leaf[], root: string): Leaf[] =>
+  leaves.filter((l) => l.path.split(".")[0] === root && l.path.split(".").length === 2);
+
+function tokensSection(theme: ThemeDefinition, modes: ModeName[], defaultMode: ModeName): string {
+  const leaves = collectLeaves(theme.tokens as unknown as Record<string, unknown>);
+  const parts: string[] = [];
+
+  parts.push(`<div class="token-tools">
+      <label class="sr-only" for="token-filter">Filter tokens</label>
+      <input class="input" id="token-filter" type="search" placeholder="Filter tokens — e.g. action, space, radius" autocomplete="off" />
+      <span class="token-tools__count" id="token-count"></span>
+    </div>`);
+
+  const semantic = colorGroups(leaves, false);
+  if (semantic) {
+    parts.push(`<h3 class="subhead">Semantic colors</h3>
+      <p class="subdesc">Role-based tokens that swap per mode. These are what components and app code use. Click any token to copy its <code>var()</code>.</p>
+      ${semantic}`);
+  }
+  parts.push(contrastTable(theme, modes, defaultMode));
+
+  const palette = colorGroups(leaves, true);
+  if (palette) {
+    parts.push(`<h3 class="subhead">Palette</h3>
+      <p class="subdesc">Primitive values — the raw material. Components never reference these directly; they go through the semantic roles above.</p>
+      ${palette}`);
+  }
+
+  const spacing = scale(leaves, "space");
+  if (spacing.length) {
+    parts.push(`<h3 class="subhead">Spacing</h3>
+      <p class="subdesc">The spacing scale, for padding, gaps and layout rhythm.</p>
+      <div class="metrics" data-token-group>${spacing.map((l) => metric(`<span class="bar" style="width:var(${cssVarName(l.path)})"></span>`, l.path, valueText(l.value))).join("\n")}</div>`);
+  }
+  const radius = scale(leaves, "radius");
+  if (radius.length) {
+    parts.push(`<h3 class="subhead">Radius</h3>
+      <p class="subdesc">Corner radii for controls and surfaces.</p>
+      <div class="metrics" data-token-group>${radius.map((l) => metric(`<span class="radius-box" style="border-radius:var(${cssVarName(l.path)})"></span>`, l.path, valueText(l.value))).join("\n")}</div>`);
+  }
+  const shadows = leaves.filter((l) => l.type === "shadow" && ["shadow", "elevation"].includes(l.path.split(".")[0]));
+  if (shadows.length) {
+    parts.push(`<h3 class="subhead">Elevation</h3>
+      <p class="subdesc">Shadows that lift surfaces off the page.</p>
+      <div class="metrics" data-token-group>${shadows.map((l) => metric(`<span class="shadow-box" style="box-shadow:var(${cssVarName(l.path)})"></span>`, l.path, "")).join("\n")}</div>`);
+  }
+  const sizes = leaves.filter((l) => l.type === "fontSize" && l.path.split(".")[0] === "font");
+  if (sizes.length) {
+    parts.push(`<h3 class="subhead">Type scale</h3>
+      <p class="subdesc">Font sizes, rendered in the active typeface.</p>
+      <div class="metrics" data-token-group>${sizes.map((l) => metric(`<span class="type-sample" style="font-size:var(${cssVarName(l.path)})">The quick brown fox</span>`, l.path, valueText(l.value))).join("\n")}</div>`);
+  }
+  const misc = leaves.filter((l) => ["z", "opacity", "breakpoint", "duration", "easing", "focus"].includes(l.path.split(".")[0]) && valueText(l.value));
+  if (misc.length) {
+    parts.push(`<h3 class="subhead">Layering, motion &amp; more</h3>
+      <p class="subdesc">Stacking order, opacity, breakpoints, focus ring and motion. Durations collapse to 0ms under <code>prefers-reduced-motion</code>.</p>
+      <div class="metrics" data-token-group>${misc.map((l) => metric(`<code class="metric__path">${esc(l.path.split(".")[0])}</code>`, l.path, valueText(l.value))).join("\n")}</div>`);
+  }
+
   const packs = theme.typeThemes ?? [];
-  if (!packs.length) return "";
-  const cards = packs
-    .map(
-      (p) => `<div class="mode-card" data-type="${esc(p.name)}">
+  if (packs.length) {
+    const cards = packs
+      .map(
+        (p) => `<div class="mode-card" data-type="${esc(p.name)}">
       <div class="mode-card__bar"><code>${esc(p.name)}</code></div>
       <div class="mode-card__body">
         <div class="type-specimen">
@@ -300,221 +687,25 @@ function typefaceSection(theme: ThemeDefinition): string {
         </div>
       </div>
     </div>`
-    )
-    .join("\n");
-  return section(
-    "Type",
-    "Typefaces",
-    "An independent axis from color. Pick a font-pack with the Type switcher — it repoints --font-family-sans/mono so the whole UI follows, composing freely with any mode. Web fonts load from Google Fonts; offline they fall back to system stacks.",
-    `<div class="modes">${cards}</div>`
-  );
+      )
+      .join("\n");
+    parts.push(`<h3 class="subhead">Typefaces</h3>
+      <p class="subdesc">An axis independent of color. A font-pack only repoints <code>--font-family-sans</code> / <code>-mono</code>, so the whole UI follows and it composes with any mode. Web fonts load from Google Fonts; offline they fall back to system stacks.</p>
+      <div class="modes">${cards}</div>`);
+  }
+
+  return section({
+    id: "tokens",
+    eyebrow: "Tokens",
+    title: "Every token, in the mode you are looking at.",
+    desc: "Three layers — primitive, semantic, component — in the DTCG format. Nothing on this page uses a value that is not listed here.",
+    body: parts.filter(Boolean).join("\n"),
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Layout CSS (tokens only for color/elevation; raw px allowed for pure layout).
+// Page
 // ---------------------------------------------------------------------------
-
-const DEMO_CSS = `/* Generated by dsmcp — demo layout. Colors/elevation via tokens only (no
- * hardcoded values). Modes switch via [data-theme]; no interactive pseudo-state
- * rules here, so the governed .btn/.input stay the single source of states. */
-
-*, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  background: var(--color-bg-default);
-  color: var(--color-text-primary);
-  font-family: var(--font-family-sans);
-  font-size: var(--font-size-md);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-code { font-family: var(--font-family-mono); }
-
-/* Header --------------------------------------------------------------- */
-.site-header {
-  position: sticky; top: 0; z-index: 10;
-  background: var(--color-bg-default);
-  border-bottom: 1px solid var(--color-border-default);
-}
-.site-header__inner {
-  max-width: 1120px; margin: 0 auto;
-  padding: var(--space-4) var(--space-6);
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
-}
-.brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.brand__mark {
-  flex: none; width: var(--space-10); height: var(--space-10);
-  border-radius: var(--radius-md);
-  background: var(--color-action-primary-bg);
-}
-.brand__name { font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); line-height: 1.2; }
-.brand__sub { color: var(--color-text-muted); font-size: var(--font-size-sm); }
-
-/* Switcher (injected at runtime; base styling only — never classified as
- * interactive because the selector has no element prefix). */
-.dsmcp-switcher {
-  font: inherit;
-  color: var(--color-text-primary);
-  background: var(--color-bg-subtle);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-4);
-  cursor: pointer;
-}
-
-/* Page + sections ------------------------------------------------------ */
-.page { max-width: 1120px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-16); }
-.intro h1 { font-size: var(--font-size-2xl); margin: 0 0 var(--space-3); line-height: 1.15; }
-.lede { color: var(--color-text-secondary); font-size: var(--font-size-lg); max-width: 70ch; margin: 0; }
-
-.section { margin-top: var(--space-16); padding-top: var(--space-8); border-top: 1px solid var(--color-border-subtle); }
-.section__head { margin-bottom: var(--space-6); }
-.eyebrow {
-  display: inline-block; text-transform: uppercase; letter-spacing: 0.08em;
-  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted); margin-bottom: var(--space-2);
-}
-.section__head h2 { font-size: var(--font-size-xl); margin: 0; line-height: 1.2; }
-.section__desc { color: var(--color-text-secondary); margin: var(--space-2) 0 0; max-width: 70ch; }
-.group { margin-top: var(--space-6); }
-.group__title {
-  font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: 0.06em;
-  color: var(--color-text-muted); font-weight: var(--font-weight-semibold);
-  margin: 0 0 var(--space-3);
-}
-
-/* Swatches ------------------------------------------------------------- */
-.swatch-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--space-4);
-}
-.swatch {
-  margin: 0; min-width: 0;
-  background: var(--color-bg-raised);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--elevation-card);
-}
-.swatch__chip {
-  display: block; height: var(--space-16);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.swatch__name {
-  display: block; max-width: 100%;
-  padding: var(--space-2) var(--space-3);
-  font-family: var(--font-family-mono); font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-
-/* Metric scales (spacing / radius / shadow) ---------------------------- */
-.metrics { display: flex; flex-direction: column; gap: var(--space-3); }
-.metric {
-  display: flex; align-items: center; gap: var(--space-6); min-width: 0;
-  padding: var(--space-4) var(--space-5);
-  background: var(--color-bg-subtle);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-}
-.metric__demo { flex: 0 0 220px; display: flex; align-items: center; min-width: 0; }
-.bar {
-  display: block; height: var(--space-4); min-width: 2px;
-  background: var(--color-action-primary-bg);
-  border-radius: var(--radius-full);
-}
-.radius-box {
-  display: block; width: var(--space-12); height: var(--space-12);
-  background: var(--color-action-primary-bg);
-}
-.shadow-box {
-  display: block; width: var(--space-16); height: var(--space-12);
-  background: var(--color-bg-raised);
-  border-radius: var(--radius-md);
-}
-.metric__info { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.metric__path { font-size: var(--font-size-sm); color: var(--color-text-primary); }
-.metric__val { font-size: var(--font-size-xs); color: var(--color-text-muted); }
-
-/* Typography ----------------------------------------------------------- */
-.type-list { display: flex; flex-direction: column; gap: var(--space-2); }
-.type-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-6);
-  flex-wrap: wrap;
-  padding: var(--space-4) 0; border-bottom: 1px solid var(--color-border-subtle);
-}
-.type-row__sample { min-width: 0; line-height: 1.3; color: var(--color-text-primary); }
-.type-row .metric__info { text-align: right; flex: none; }
-
-/* Components card ------------------------------------------------------ */
-.card__title { margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
-.btn-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
-.field {
-  display: flex; flex-direction: column; gap: var(--space-2);
-  margin-top: var(--space-5);
-  color: var(--color-text-secondary); font-size: var(--font-size-sm);
-}
-
-/* Side-by-side modes --------------------------------------------------- */
-.modes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--space-5);
-}
-.mode-card {
-  min-width: 0; overflow: hidden;
-  background: var(--color-bg-default);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-card);
-}
-.mode-card__bar {
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-bg-subtle);
-  border-bottom: 1px solid var(--color-border-subtle);
-  color: var(--color-text-secondary); font-size: var(--font-size-xs);
-}
-.mode-card__body { padding: var(--space-5); }
-.mode-card .field { color: var(--color-text-secondary); }
-
-/* Switchers (Mode + Type) --------------------------------------------- */
-.switchers { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-.switcher-field { display: flex; align-items: center; gap: var(--space-2); }
-.switcher-field__label {
-  font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: 0.06em;
-  color: var(--color-text-muted); font-weight: var(--font-weight-semibold);
-}
-
-/* Typeface specimens --------------------------------------------------- */
-.type-specimen { font-family: var(--font-family-sans); min-width: 0; }
-.type-specimen__big {
-  font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold);
-  line-height: 1.1; margin-bottom: var(--space-2);
-}
-.type-specimen p { margin: var(--space-2) 0 0; color: var(--color-text-secondary); }
-.type-specimen code {
-  display: block; margin-top: var(--space-3);
-  color: var(--color-text-muted); font-size: var(--font-size-sm);
-}
-
-/* Footer (opt-in listing card) ----------------------------------------- */
-.site-footer {
-  max-width: 1120px; margin: 0 auto;
-  padding: var(--space-8) var(--space-6) var(--space-16);
-  border-top: 1px solid var(--color-border-subtle);
-  display: flex; justify-content: center;
-}
-.site-footer img { display: block; max-width: 100%; height: auto; }
-`;
-
-/** dsmcp's mcprush listing card (remote SVG; it updates itself). */
-const LISTING_BADGE_HTML = `  <footer class="site-footer">
-    <a href="https://mcprush.com/xshiroenguyenx/dsmcp"><img width="380" height="200" src="https://mcprush.com/badge/dsmcp/card.svg" alt="Dsmcp MCP server" loading="lazy" /></a>
-  </footer>
-`;
 
 /**
  * Favicon — dsmcp's mark: a light/dark "contrast disc" (the universal mode
@@ -528,16 +719,53 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 </svg>
 `;
 
-function demoHtml(theme: ThemeDefinition, modes: ModeName[], listingBadge = false): string {
-  const leaves = collectLeaves(theme.tokens as unknown as Record<string, unknown>);
-  const typeCount = theme.typeThemes?.length ?? 0;
-  const typeSwitcher = typeCount > 0;
+function footer(landing: boolean, listingBadge: boolean): string {
+  const links = landing
+    ? `<nav class="site-footer__links" aria-label="Project links">
+          <a class="link" href="${REPO_URL}">GitHub</a>
+          <a class="link" href="${NPM_URL}">npm</a>
+          <a class="link" href="${REPO_URL}/blob/main/CHANGELOG.md">Changelog</a>
+          <a class="link" href="${REPO_URL}/issues">Issues</a>
+        </nav>`
+    : "";
+  const badge = listingBadge
+    ? `<div class="site-footer__badge"><a href="${LISTING_URL}"><img width="380" height="200" src="https://mcprush.com/badge/dsmcp/card.svg" alt="Dsmcp MCP server" loading="lazy" /></a></div>`
+    : "";
+  return `<footer class="site-footer">
+    <div class="wrap site-footer__inner">
+      <span class="site-footer__note">${landing ? `dsmcp v${esc(packageVersion())} · MIT licensed` : "Generated by dsmcp"} · this page scores 100/100 against its own rules.</span>
+      ${links}
+      ${badge}
+    </div>
+  </footer>`;
+}
+
+function demoHtml(theme: ThemeDefinition, modes: ModeName[], defaultMode: ModeName, opts: DemoOptions): string {
+  codeSeq = 0; // deterministic ids per generation
+  const landing = opts.landing === true;
+  const typeSwitcher = (theme.typeThemes?.length ?? 0) > 0;
+  const title = landing ? "dsmcp — design tokens your AI can’t ignore" : `${theme.name} — design system`;
+  const description = landing
+    ? "dsmcp is a Theme Governance MCP server and CLI: a contract that makes AI use your design tokens, components and states — plus enforcement that fails the build when it does not."
+    : `Living documentation for the ${theme.name} design system: every token and governed component across ${modes.length} modes.`;
+  const nav: Array<[string, string]> = [
+    ...(landing ? ([["why", "Why"], ["how", "How"]] as Array<[string, string]>) : []),
+    ["modes", "Modes"],
+    ["governance", "Governance"],
+    ["components", "Components"],
+    ["tokens", "Tokens"],
+    ...(landing ? ([["install", "Install"]] as Array<[string, string]>) : []),
+  ];
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${esc(theme.name)} — design system</title>
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}" />
+  <meta property="og:title" content="${esc(title)}" />
+  <meta property="og:description" content="${esc(description)}" />
+  <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 ${googleFontsLinks(theme)}
   <link rel="stylesheet" href="./tokens.css" />
@@ -547,36 +775,38 @@ ${googleFontsLinks(theme)}
 </head>
 <body>
   <header class="site-header">
-    <div class="site-header__inner">
-      <div class="brand">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="./">
         <span class="brand__mark"></span>
-        <div>
-          <div class="brand__name">${esc(theme.name)}</div>
-          <div class="brand__sub">Design system · living documentation</div>
-        </div>
-      </div>
+        <span>
+          <span class="brand__name">${landing ? "dsmcp" : esc(theme.name)}</span><br />
+          <span class="brand__sub">${landing ? "Theme Governance MCP" : "Design system · living documentation"}</span>
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="Sections">
+        ${nav.map(([id, label]) => `<a class="nav-link" href="#${id}">${label}</a>`).join("")}
+      </nav>
       <div class="switchers">
         <span class="switcher-field"><span class="switcher-field__label">Mode</span><span id="dsmcp-theme-switcher"></span></span>
         ${typeSwitcher ? `<span class="switcher-field"><span class="switcher-field__label">Type</span><span id="dsmcp-type-switcher"></span></span>` : ""}
       </div>
     </div>
   </header>
-  <main class="page">
-    <div class="intro">
-      <h1>Design tokens &amp; components</h1>
-      <p class="lede">Every token and governed component across ${modes.length} color mode${modes.length === 1 ? "" : "s"}${typeSwitcher ? ` × ${typeCount} typeface${typeCount === 1 ? "" : "s"}` : ""} — two independent axes. Generated by dsmcp; colors stay validator-clean (zero hardcoded values).</p>
-    </div>
-    ${paletteSection(leaves)}
-    ${semanticColorSection(leaves)}
-    ${spacingSection(leaves)}
-    ${radiusSection(leaves)}
-    ${shadowSection(leaves)}
-    ${typographySection(leaves)}
-    ${typefaceSection(theme)}
-    ${componentsSection()}
-    ${sideBySideSection(modes)}
+  <main>
+    ${hero(theme, modes, landing)}
+    ${stats(theme, modes)}
+    ${landing ? whySection(modes) : ""}
+    ${landing ? howSection() : ""}
+    ${modesSection(theme, modes)}
+    ${governanceSection(theme)}
+    ${componentsSection(modes)}
+    ${tokensSection(theme, modes, defaultMode)}
+    ${landing ? installSection() : ""}
   </main>
-${listingBadge ? LISTING_BADGE_HTML : ""}</body>
+  ${footer(landing, opts.listingBadge === true)}
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./demo.js"></script>
+</body>
 </html>
 `;
 }
@@ -594,8 +824,9 @@ export function generateDemo(theme: ThemeDefinition, opts: DemoOptions): DemoRes
     { path: "components.css", content: emitComponentCss("css-vars") },
     { path: "theme.js", content: emitSwitcherJs({ modes, defaultMode, typeThemes, defaultTypeTheme: theme.defaultTypeTheme }) },
     { path: "demo.css", content: DEMO_CSS },
+    { path: "demo.js", content: DEMO_JS },
     { path: "favicon.svg", content: FAVICON_SVG },
-    { path: "index.html", content: demoHtml(theme, modes, opts.listingBadge === true) },
+    { path: "index.html", content: demoHtml(theme, modes, defaultMode, opts) },
   ];
   return { modes, defaultMode, files };
 }

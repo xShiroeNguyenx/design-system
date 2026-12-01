@@ -127,5 +127,75 @@ const rgj = JSON.parse(rg.content[0].text);
 if (typeof rgj.accepted !== "boolean") throw new Error("register_theme bad result");
 console.log(`register_theme OK — accepted=${rgj.accepted}`);
 
+// ---- v0.2 surface -------------------------------------------------------
+const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+// server identity comes from package.json, not a hard-coded string
+const { readFileSync } = await import("node:fs");
+const pkgVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
+must(client.getServerVersion()?.version === pkgVersion, `server version ${client.getServerVersion()?.version} != package ${pkgVersion}`);
+must(/get_contract/.test(client.getInstructions() ?? ""), "server instructions missing");
+console.log(`server identity OK — v${pkgVersion}, instructions present`);
+
+// every tool declares behaviour annotations; the two writers are not read-only
+must(names.length === 11, `expected 11 tools, got ${names.length}`);
+for (const t of tools.tools) must(t.annotations && typeof t.annotations.readOnlyHint === "boolean", `${t.name}: no annotations`);
+const writers = tools.tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name).sort().join(",");
+must(writers === "generate_demo,scaffold_theme", `unexpected non-read-only tools: ${writers}`);
+must(tools.tools.find((t) => t.name === "validate_code").outputSchema, "validate_code has no outputSchema");
+console.log("annotations OK — 9 read-only tools, 2 writers; typed output declared");
+
+// structured output alongside the text
+must(vc.structuredContent?.errors === 1 && Array.isArray(vc.structuredContent.findings), "validate_code structuredContent missing");
+must(lt.structuredContent?.count === tokens.length, "list_tokens structuredContent.count mismatch");
+must(rt.structuredContent?.ok === true, "resolve_token structuredContent missing");
+console.log("structuredContent OK — validate_code / list_tokens / resolve_token");
+
+// validate_project honours the stack: a Tailwind project is NOT judged by css rules
+const tw = await client.callTool({ name: "validate_project", arguments: { dir: "test/fixtures/tailwind/drifted", stack: "tailwind", codeOnly: true } });
+must(tw.structuredContent.stack === "tailwind", "validate_project ignored stack");
+must(tw.structuredContent.findings.some((f) => f.ruleId === "no-raw-class"), "tailwind rules did not run");
+// ...and with no stack argument it reads the project's own config
+const twCfg = await client.callTool({ name: "validate_project", arguments: { dir: "examples/tailwind" } });
+must(twCfg.structuredContent.stack === "tailwind", `config stack not used (got ${twCfg.structuredContent.stack})`);
+must(twCfg.structuredContent.pass === true, "examples/tailwind should pass under its own stack");
+console.log("validate_project OK — explicit stack and config stack both respected");
+
+// a raw-value warning + its deterministic fix, end to end
+const rv = await client.callTool({ name: "validate_code", arguments: { stack: "css-vars", code: ".a{padding:16px}", path: "a.css" } });
+const rvFinding = rv.structuredContent.findings[0];
+must(rvFinding?.ruleId === "no-raw-spacing" && rv.structuredContent.pass === true, "expected one no-raw-spacing warning");
+const rvFix = await client.callTool({ name: "suggest_fix", arguments: { finding: rvFinding } });
+must(rvFix.structuredContent.replacement === "var(--space-4)", `16px fix = ${rvFix.structuredContent.replacement}`);
+console.log(`raw-value rule OK — ${rvFinding.ruleId} -> ${rvFix.structuredContent.replacement}`);
+
+// a bad argument is a tool error with a reason, not a crash
+const bad = await client.callTool({ name: "validate_project", arguments: { dir: "test/fixtures/does-not-exist" } });
+must(bad.isError === true && /dsmcp:/.test(bad.content[0].text), "missing dir should be a tool error");
+console.log("tool errors OK — reported with a reason");
+
+// new components are served
+const sw = await client.callTool({ name: "get_component_spec", arguments: { name: "switch" } });
+must(sw.structuredContent.ok && sw.structuredContent.spec.code["css-vars"].includes(".switch:focus-visible"), "switch blueprint missing");
+console.log(`components OK — ${json.components.length} governed`);
+
+// resources
+const resources = (await client.listResources()).resources.map((r) => r.uri);
+for (const uri of ["dsmcp://contract/css-vars", "dsmcp://contract/flutter", "dsmcp://tokens", "dsmcp://rules", "dsmcp://components"]) {
+  must(resources.includes(uri), `resource ${uri} not listed`);
+}
+const rulesRes = await client.readResource({ uri: "dsmcp://rules" });
+must(JSON.parse(rulesRes.contents[0].text).some((r) => r.id === "no-raw-spacing"), "rules resource missing no-raw-spacing");
+const contractRes = await client.readResource({ uri: "dsmcp://contract/tailwind" });
+must(JSON.parse(contractRes.contents[0].text).stack === "tailwind", "contract resource wrong stack");
+console.log(`resources OK — ${resources.length} listed, rules + contract readable`);
+
+// prompts
+const prompts = (await client.listPrompts()).prompts.map((p) => p.name).sort().join(",");
+must(prompts === "build-ui,fix-violations", `prompts: ${prompts}`);
+const bp = await client.getPrompt({ name: "build-ui", arguments: { task: "a pricing page" } });
+must(/a pricing page/.test(bp.messages[0].content.text) && /get_contract/.test(bp.messages[0].content.text), "build-ui prompt malformed");
+console.log("prompts OK — build-ui, fix-violations");
+
 await client.close();
 console.log("SMOKE PASS");

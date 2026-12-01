@@ -12,6 +12,7 @@
 
 import { ModeName, ThemeDefinition } from "../../tokens/types.js";
 import { createContext, resolveToken } from "../../tokens/resolver.js";
+import { modeBrightness } from "../../tokens/brightness.js";
 
 /** CSS hex (#rgb/#rrggbb/#rrggbbaa) -> Dart `Color(0xAARRGGBB)`. */
 export function hexToDartColor(input: string): string {
@@ -53,7 +54,7 @@ export function emitFlutterTheme(theme: ThemeDefinition, modes: ModeName[], defa
   const ctx = createContext(theme);
   const schemes = modes
     .map((mode) => {
-      const brightness = /dark/i.test(mode) ? "Brightness.dark" : "Brightness.light";
+      const brightness = modeBrightness(theme, mode, ctx) === "dark" ? "Brightness.dark" : "Brightness.light";
       const lines = ROLES.map(([param, path]) => {
         const hex = String(resolveToken(path, mode, ctx));
         return `      ${param}: ${hexToDartColor(hex)},`;

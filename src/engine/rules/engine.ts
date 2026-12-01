@@ -17,6 +17,8 @@ import { checkRawColor, checkSingleModeStrategy } from "./code-rules.js";
 import { checkInteractiveCompleteness } from "./interactive.js";
 import { checkNoRawClass, checkTailwindInteractive } from "./tailwind-rules.js";
 import { checkRawColorDart } from "./flutter-rules.js";
+import { rawValueDetector } from "./raw-value-rules.js";
+import { definedVarNames, emitComponentCss, referencedVarNames } from "../adapters/css-vars/emit.js";
 
 /** mode-completeness: lift resolver diagnostics into findings. */
 export function checkModeCompleteness(theme: ThemeDefinition): Finding[] {
@@ -35,6 +37,33 @@ export function runThemeRules(theme: ThemeDefinition): Finding[] {
 }
 
 /**
+ * Can this theme drive the governed components? Every `var(--x)` the component
+ * CSS references must be defined in every mode — otherwise a custom theme
+ * "loads fine" and then renders components with missing colors. Not part of
+ * `runThemeRules` (an imported partial theme is expected to lack these); it is
+ * what `doctor` runs on the active project theme.
+ */
+export function checkComponentCoverage(theme: ThemeDefinition): Finding[] {
+  const refs = referencedVarNames(emitComponentCss("css-vars"));
+  const missingBy = new Map<string, string[]>();
+  for (const mode of theme.modes.map((m) => m.name)) {
+    const defined = definedVarNames(theme, mode);
+    for (const ref of refs) {
+      if (!defined.has(ref)) missingBy.set(ref, [...(missingBy.get(ref) ?? []), mode]);
+    }
+  }
+  return [...missingBy].map(([name, modes]) => ({
+    ruleId: "component-token-coverage",
+    severity: "error" as const,
+    tokenPath: name.replace(/^--/, "").replace(/-/g, "."),
+    message:
+      `Governed components use ${name}, which this theme does not define` +
+      (modes.length === theme.modes.length ? " in any mode." : ` in: ${modes.join(", ")}.`),
+    suggestedFix: `Add the token behind ${name} to the theme (compare with the bundled default: dsmcp theme-init).`,
+  }));
+}
+
+/**
  * Code-rule detector registry, keyed by ruleId. The runner executes only the
  * detectors whose RuleDef `appliesTo` includes the stack — so css-vars rules
  * never run (and vacuously "pass") a Tailwind project, and vice-versa.
@@ -43,6 +72,10 @@ const CODE_DETECTORS: Record<string, (files: SourceFile[]) => Finding[]> = {
   "no-raw-color": (files) => files.flatMap((f) => checkRawColor(f)),
   "single-mode-strategy": (files) => checkSingleModeStrategy(files),
   "interactive-completeness": (files) => checkInteractiveCompleteness(files),
+  "no-raw-spacing": rawValueDetector("no-raw-spacing"),
+  "no-raw-radius": rawValueDetector("no-raw-radius"),
+  "no-raw-shadow": rawValueDetector("no-raw-shadow"),
+  "no-raw-font": rawValueDetector("no-raw-font"),
   "no-raw-class": (files) => checkNoRawClass(files),
   "interactive-completeness-tailwind": (files) => checkTailwindInteractive(files),
   "no-raw-color-dart": (files) => checkRawColorDart(files),
@@ -99,6 +132,23 @@ export interface ValidateProjectOptions {
   theme?: ThemeDefinition;
   /** Skip theme-kind rules (only scan files). */
   codeOnly?: boolean;
+  /** Per-rule severity overrides (`"off"` drops the rule's findings). */
+  severityOverrides?: Record<string, "error" | "warning" | "off">;
+}
+
+/** Re-grade (or drop) findings per the project's `rules.severityOverrides`. */
+export function applySeverityOverrides(
+  findings: Finding[],
+  overrides: Record<string, "error" | "warning" | "off"> | undefined
+): Finding[] {
+  if (!overrides) return findings;
+  const out: Finding[] = [];
+  for (const f of findings) {
+    const level = overrides[f.ruleId];
+    if (level === "off") continue;
+    out.push(level ? { ...f, severity: level } : f);
+  }
+  return out;
 }
 
 /** validate_project: scan a directory's files + the theme's token rules. */
@@ -111,5 +161,8 @@ export function validateProject(dir: string, opts: ValidateProjectOptions = {}):
     const theme = opts.theme ?? loadDefaultTheme();
     findings.push(...runThemeRules(theme));
   }
-  return { ...buildReport(findings), scannedFiles: files.length };
+  return {
+    ...buildReport(applySeverityOverrides(findings, opts.severityOverrides)),
+    scannedFiles: files.length,
+  };
 }
