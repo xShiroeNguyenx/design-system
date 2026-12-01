@@ -28,6 +28,12 @@ import { GeneratedFile } from "../util/files.js";
 export interface DemoOptions {
   stack: "css-vars" | "vanilla";
   modes?: ModeName[];
+  /**
+   * Append dsmcp's own mcprush listing card as a page footer. Opt-in (default
+   * off): the card advertises the dsmcp package, so it belongs on dsmcp's
+   * published showcase, not on demos users generate for their own themes.
+   */
+  listingBadge?: boolean;
 }
 
 export interface DemoResult {
@@ -493,6 +499,21 @@ code { font-family: var(--font-family-mono); }
   display: block; margin-top: var(--space-3);
   color: var(--color-text-muted); font-size: var(--font-size-sm);
 }
+
+/* Footer (opt-in listing card) ----------------------------------------- */
+.site-footer {
+  max-width: 1120px; margin: 0 auto;
+  padding: var(--space-8) var(--space-6) var(--space-16);
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex; justify-content: center;
+}
+.site-footer img { display: block; max-width: 100%; height: auto; }
+`;
+
+/** dsmcp's mcprush listing card (remote SVG; it updates itself). */
+const LISTING_BADGE_HTML = `  <footer class="site-footer">
+    <a href="https://mcprush.com/xshiroenguyenx/dsmcp"><img width="380" height="200" src="https://mcprush.com/badge/dsmcp/card.svg" alt="Dsmcp MCP server" loading="lazy" /></a>
+  </footer>
 `;
 
 /**
@@ -507,7 +528,7 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 </svg>
 `;
 
-function demoHtml(theme: ThemeDefinition, modes: ModeName[]): string {
+function demoHtml(theme: ThemeDefinition, modes: ModeName[], listingBadge = false): string {
   const leaves = collectLeaves(theme.tokens as unknown as Record<string, unknown>);
   const typeCount = theme.typeThemes?.length ?? 0;
   const typeSwitcher = typeCount > 0;
@@ -555,7 +576,7 @@ ${googleFontsLinks(theme)}
     ${componentsSection()}
     ${sideBySideSection(modes)}
   </main>
-</body>
+${listingBadge ? LISTING_BADGE_HTML : ""}</body>
 </html>
 `;
 }
@@ -574,7 +595,7 @@ export function generateDemo(theme: ThemeDefinition, opts: DemoOptions): DemoRes
     { path: "theme.js", content: emitSwitcherJs({ modes, defaultMode, typeThemes, defaultTypeTheme: theme.defaultTypeTheme }) },
     { path: "demo.css", content: DEMO_CSS },
     { path: "favicon.svg", content: FAVICON_SVG },
-    { path: "index.html", content: demoHtml(theme, modes) },
+    { path: "index.html", content: demoHtml(theme, modes, opts.listingBadge === true) },
   ];
   return { modes, defaultMode, files };
 }

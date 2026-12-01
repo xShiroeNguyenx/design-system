@@ -29,7 +29,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Generate the demo into ./public
-        run: node dist/cli.js demo --out ./public
+        run: node dist/cli.js demo --out ./public --listing-badge
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ./public

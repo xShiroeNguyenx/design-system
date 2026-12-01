@@ -80,6 +80,11 @@ for (const mode of allModes) {
 ok(`demo references ${demoRefs.size} vars, all defined in every mode`);
 if (!demoHtml.includes('data-theme="high-contrast-dark"')) fail("demo side-by-side missing 3rd mode panel");
 else ok("demo renders all modes side-by-side (incl. high-contrast-dark)");
+// The listing card advertises dsmcp itself: off by default, on only when asked.
+const badgedHtml = generateDemo(theme, { stack: "css-vars", listingBadge: true }).files.find((f) => f.path === "index.html").content;
+if (demoHtml.includes("mcprush.com")) fail("demo shows the listing card without listingBadge");
+else if (!badgedHtml.includes("mcprush.com/badge/dsmcp/card.svg")) fail("demo listingBadge did not render the listing card");
+else ok("demo listing card is opt-in (absent by default, present with listingBadge)");
 
 // 6b. Typeface axis (font-packs): independent [data-type] blocks, emitted AFTER
 //     the mode blocks (source-order is what makes font vars win when an element

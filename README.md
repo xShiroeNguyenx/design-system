@@ -5,6 +5,8 @@
 [![node](https://img.shields.io/node/v/@shiroe_nguyen/dsmcp.svg)](package.json)
 [![live demo](https://img.shields.io/badge/live%20demo-online-brightgreen)](https://xshiroenguyenx.github.io/design-system/)
 
+[![Dsmcp MCP server](https://mcprush.com/badge/dsmcp/card.svg)](https://mcprush.com/to/dsmcp?ref=badge)
+
 🔗 **[Live demo](https://xshiroenguyenx.github.io/design-system/)** — every token & component across all 18 modes × 6 typefaces, with two live switchers.
 
 **Contract + enforcement that makes AI use fixed design tokens, components and

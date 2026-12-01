@@ -71,7 +71,7 @@ function printHelp(): void {
       "  resolve    Resolve a token in a mode            <token> [--mode light|dark]",
       "  component  Print a governed component blueprint <name> [--stack css-vars] [--json]",
       "  scaffold   Generate theme + adoption artifacts  --out <dir> [--stack <s>] [--modes light,dark]",
-      "  demo       Generate demo/showcase page          --out <dir> [--stack <s>] [--modes ...]",
+      "  demo       Generate demo/showcase page          --out <dir> [--stack <s>] [--modes ...] [--listing-badge]",
       "  validate   Validate a dir against the contract  [path] [--code-only] [--json]   (exit 1 on errors)",
       "  report     Compliance report + score            [path] [--json]                 (always exit 0)",
       "  import     Import a theme -> DTCG + gap report   --from css|tailwind --file <path> [--json]",
@@ -192,7 +192,11 @@ function cmdDemo(flags: Record<string, string | boolean>): number {
   const theme = loadDefaultTheme();
   let result;
   try {
-    result = generateDemo(theme, { stack: "css-vars", modes: parseModes(flags) });
+    result = generateDemo(theme, {
+      stack: "css-vars",
+      modes: parseModes(flags),
+      listingBadge: flags["listing-badge"] === true,
+    });
   } catch (err) {
     process.stderr.write(`✗ ${(err as Error).message}\n`);
     return 1;
