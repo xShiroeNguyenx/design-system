@@ -1,0 +1,26 @@
+{
+  "color": {
+    "bg": {
+      "default": { "$type": "color", "$value": "{color.gray.900}", "$description": "Default page background" }
+    },
+    "text": {
+      "primary": { "$type": "color", "$value": "{color.gray.50}" }
+    },
+    "accent": {
+      "$type": "color",
+      "$value": { "colorSpace": "srgb", "components": [0.89, 0.157, 0.157], "alpha": 1, "hex": "#E32828" }
+    }
+  },
+  "space": {
+    "inset": { "$type": "dimension", "$value": { "value": 16, "unit": "px" } }
+  },
+  "motion": {
+    "enter": { "$type": "duration", "$value": { "value": 0.3, "unit": "s" } }
+  },
+  "font": {
+    "family": { "$type": "fontFamily", "$value": "Inter" }
+  },
+  "flags": {
+    "showBeta": { "$type": "number", "$value": 0, "$extensions": { "com.figma.type": "boolean" } }
+  }
+}

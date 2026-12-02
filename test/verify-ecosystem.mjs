@@ -144,6 +144,26 @@ eq("2025 dimension object", dialect.tokens.gap.$value, "8px");
 eq("2025 color object", dialect.tokens.accent.$value, "#ff000080");
 eq("inherited group type", dialect.tokens.group.nested.$type, "color");
 
+// Figma's own "Export modes" (DTCG, one file per mode): a folder of mode files + the
+// primitives collection its aliases point into. Fixture shape follows Figma's published
+// import format — NOT a capture of a real export.
+const native = "test/fixtures/import/figma-native";
+const nat = cli(["import", "--from", "dtcg", "--file", `${native}/modes,*=${native}/Primitives.tokens.json`, "--json"]);
+eq("figma-native import exit", nat.status, 0);
+const natTheme = JSON.parse(nat.stdout).theme;
+eq("figma-native modes from file names", natTheme.modes.map((m) => m.name).join(","), "dark,light");
+eq("figma-native default mode", natTheme.defaultMode, "light");
+eq("figma-native alias through shared primitives", resolveTokenSafe(natTheme, "color.bg.default", "dark").value, "#111827");
+eq("figma-native color object -> hex", natTheme.tokens.color.accent.$value, "#E32828");
+eq("figma-native dimension object", natTheme.tokens.space.inset.$value, "16px");
+eq("figma-native duration object", natTheme.tokens.motion.enter.$value, "0.3s");
+eq("figma-native boolean skipped", "flags" in natTheme.tokens, false);
+eq("figma-native: no gaps", JSON.parse(nat.stdout).report.errors, 0);
+// without the primitives file the aliases dangle — and that is reported, not hidden
+const dangling = JSON.parse(cli(["import", "--from", "dtcg", "--file", `${native}/modes`, "--json"]).stdout);
+if (!dangling.gaps.some((g) => /do not resolve in every mode/.test(g))) fail("dangling aliases should be reported: " + dangling.gaps.join(" | "));
+else ok("figma-native: a missing primitives file shows up as unresolved tokens");
+
 // an imported theme saved as a theme directory loads back as the same theme
 const themeDir = mkdtempSync(join(tmpdir(), "dsmcp-theme-"));
 writeFiles(themeDir, themeToFiles(back));

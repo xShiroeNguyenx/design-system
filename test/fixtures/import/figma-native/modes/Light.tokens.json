@@ -1,0 +1,31 @@
+{
+  "color": {
+    "bg": {
+      "default": {
+        "$type": "color",
+        "$value": "{color.gray.50}",
+        "$description": "Default page background",
+        "$extensions": { "com.figma": { "variableId": "VariableID:2:2", "codeSyntax": { "WEB": "var(--color-bg-default)" } } }
+      }
+    },
+    "text": {
+      "primary": { "$type": "color", "$value": "{color.gray.900}" }
+    },
+    "accent": {
+      "$type": "color",
+      "$value": { "colorSpace": "srgb", "components": [0.89, 0.157, 0.157], "alpha": 1, "hex": "#E32828" }
+    }
+  },
+  "space": {
+    "inset": { "$type": "dimension", "$value": { "value": 16, "unit": "px" } }
+  },
+  "motion": {
+    "enter": { "$type": "duration", "$value": { "value": 0.3, "unit": "s" } }
+  },
+  "font": {
+    "family": { "$type": "fontFamily", "$value": "Inter" }
+  },
+  "flags": {
+    "showBeta": { "$type": "number", "$value": 1, "$extensions": { "com.figma.type": "boolean" } }
+  }
+}

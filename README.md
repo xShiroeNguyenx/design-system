@@ -19,7 +19,7 @@ the right mode, with no drift.
 > whether or not the AI cooperates). All logic lives in `src/engine/`; nothing
 > there imports the MCP SDK.
 
-Status: **v0.3.0**. What changed: [CHANGELOG.md](CHANGELOG.md). Full scope and what is
+Status: **v0.3.1**. What changed: [CHANGELOG.md](CHANGELOG.md). Full scope and what is
 intentionally deferred: [PLAN.md §0](PLAN.md).
 
 ## Features
@@ -126,12 +126,63 @@ directory) is an error with the reason — it never falls back silently.
 To skip one line, put `/* dsmcp-ignore <rule-id>: <reason> */` before the declaration
 or its rule.
 
+## From Figma to dsmcp
+
+Your Figma variables can be the contract the AI has to follow. No plugin and no API key
+are needed:
+
+**1. Export the variables from Figma.** Open the Variables panel, right-click a
+collection and choose **Export modes**: you get one JSON file per mode. Do this for each
+collection — usually a *Primitives* collection (one mode) and a *Semantic* one
+(Light / Dark…). Figma lists variable modes as a Professional-plan-and-up feature.
+
+**2. Import them.** Point `--file` at the folder of per-mode files, and add the
+primitives file with `*=` so the semantic aliases have something to resolve to:
+
+```bash
+dsmcp import --from dtcg \
+  --file "./figma/semantic,*=./figma/Primitives.tokens.json" \
+  --out ./design/theme
+```
+
+Each file in the folder becomes a mode named after the file (`Dark.tokens.json` →
+`dark`). The gap report tells you what is missing: a token defined in only one mode, an
+alias that points nowhere, text that fails WCAG AA.
+
+**3. Make it the active theme and check it.**
+
+```json
+{ "stack": "css-vars", "theme": "./design/theme" }
+```
+
+Save that as `theme-governance.config.json`, then run `dsmcp doctor`. It also reports
+which tokens the governed components need that your file does not define yet (compare
+with `dsmcp theme-init`).
+
+**4. Let the AI build with it.** Add the MCP server ([below](#use-as-an-mcp-server)).
+The model now reads *your* tokens through `get_contract`, and `dsmcp validate` rejects
+code that drifts from them.
+
+Notes:
+
+- **Enterprise plan?** Skip the export: `dsmcp import --from figma --figma-file <fileKey> --out ./design/theme`
+  reads the variables over Figma's REST API. Put a token with `file_variables:read` in the
+  `FIGMA_TOKEN` environment variable (never on the command line).
+- **Using Figma's own MCP server too?** They complement each other: Figma's server lets the
+  model read the design; dsmcp makes the code it writes use your tokens and checks the result.
+- **Variables only.** Figma exports variables, not styles: shadows, gradients and text
+  styles are not in the file. Add those tokens by hand after importing.
+- The export reader follows the token format Figma documents for its import/export. If
+  a real export does not import cleanly, please [open an issue](https://github.com/xShiroeNguyenx/design-system/issues)
+  with the file — it is the one path not yet verified against a live Figma account.
+
 ## Import and export
 
 ```bash
 dsmcp import --from figma    --file variables.json --out ./design/theme   # a saved Figma variables payload
 dsmcp import --from figma    --figma-file <fileKey> --out ./design/theme  # fetch it (token in FIGMA_TOKEN)
-dsmcp import --from dtcg     --file light=light.json,dark=dark.json --out ./design/theme
+dsmcp import --from dtcg     --file ./figma/semantic --out ./design/theme            # a folder: one mode per file
+dsmcp import --from dtcg     --file "light=light.json,dark=dark.json,*=shared.json" --out ./design/theme
 dsmcp import --from css      --file tokens.css
 dsmcp import --from tailwind --file tailwind.config.js
 dsmcp export --out ./tokens-dtcg            # tokens.<mode>.json per mode + index.json
@@ -146,7 +197,8 @@ the result as a theme directory, then point `"theme"` at it to make it the activ
   needs an Enterprise plan and a token with `file_variables:read`. Put the token in the
   `FIGMA_TOKEN` environment variable — it is never accepted as an argument or printed.
   Without API access, export the variables with a plugin and use `--from dtcg`.
-- **DTCG**: one document, or one per mode. Tokens Studio's `value` / `type` keys and the
+- **DTCG**: one document, a folder of per-mode files, or `mode=file` pairs. `*=file` adds
+  tokens shared by every mode (e.g. primitives). Tokens Studio's `value` / `type` keys and the
   2025 object values (`{ value, unit }`, color objects) are accepted.
 - **Export** writes standard DTCG, one file per mode, because a per-mode value map is
   not standard. Aliases are kept (`--resolved` flattens them) and derived colors are

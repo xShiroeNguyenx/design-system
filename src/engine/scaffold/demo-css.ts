@@ -49,7 +49,8 @@ img, svg { max-width: 100%; }
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--space-4); min-height: 64px; padding-block: var(--space-2);
 }
-.brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: inherit; text-decoration: none; }
+.site-header .wrap { max-width: 1320px; }
+.brand { display: flex; align-items: center; gap: var(--space-3); flex: none; color: inherit; text-decoration: none; white-space: nowrap; }
 .brand__mark {
   flex: none; width: var(--space-8); height: var(--space-8);
   border-radius: var(--radius-md);
@@ -75,7 +76,7 @@ img, svg { max-width: 100%; }
 .nav-link:focus-visible { outline: var(--focus-width) solid var(--color-focus-ring); outline-offset: var(--focus-offset); }
 .nav-link[aria-current="true"] { color: var(--color-text-primary); background: var(--color-bg-subtle); }
 
-.switchers { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.switchers { display: flex; align-items: center; gap: var(--space-3); flex: none; }
 .switcher-field { display: flex; align-items: center; gap: var(--space-2); }
 .switcher-field__label {
   font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: 0.08em;
@@ -424,6 +425,7 @@ img, svg { max-width: 100%; }
 /* Install -------------------------------------------------------------- */
 .install { display: flex; flex-direction: column; gap: var(--space-4); max-width: 860px; }
 .install__note { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.figma-cmd { margin-top: var(--space-6); }
 
 /* Footer --------------------------------------------------------------- */
 .site-footer { padding-block: var(--space-12); }
@@ -447,6 +449,10 @@ img, svg { max-width: 100%; }
 .toast[data-show="true"] { opacity: 1; transform: translate(-50%, 0); }
 
 /* Responsive ----------------------------------------------------------- */
+@media (max-width: 1240px) {
+  .switcher-field__label { display: none; }
+  .brand__sub { display: none; }
+}
 @media (max-width: 960px) {
   .site-nav { display: none; }
   .hero__inner { grid-template-columns: minmax(0, 1fr); padding-block: var(--space-12); }
@@ -459,6 +465,7 @@ img, svg { max-width: 100%; }
   .wrap { padding-inline: var(--space-4); }
   .brand__sub { display: none; }
   .site-header__inner { flex-wrap: wrap; }
+  .switchers { flex-wrap: wrap; }
   .switcher-field__label { display: none; }
   .hero__cta .btn--lg { flex: 1; justify-content: center; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

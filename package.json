@@ -1,7 +1,7 @@
 {
   "name": "@shiroe_nguyen/dsmcp",
-  "version": "0.3.0",
-  "description": "Theme Governance MCP — contract + enforcement for consistent, mode-aware design systems (DTCG tokens, N color modes, independent typeface axis, 4 stacks).",
+  "version": "0.3.1",
+  "description": "Theme Governance MCP — a contract + enforcement that makes AI use your design tokens. Import Figma variables / DTCG, validate and auto-fix CSS, JSX, Tailwind and Flutter, gate CI (18 modes, 13 components, 4 stacks).",
   "type": "module",
   "bin": {
     "dsmcp": "./dist/cli.js",
@@ -42,7 +42,18 @@
     "css-variables",
     "flutter",
     "accessibility",
-    "wcag"
+    "wcag",
+    "mcp-server",
+    "figma",
+    "figma-variables",
+    "tokens-studio",
+    "style-dictionary",
+    "design-system-governance",
+    "lint",
+    "sarif",
+    "ai",
+    "claude",
+    "cursor"
   ],
   "license": "MIT",
   "author": "xShiroeNguyenx (https://github.com/xShiroeNguyenx)",

@@ -1,0 +1,8 @@
+{
+  "color": {
+    "gray": {
+      "50": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.976, 0.98, 0.984], "alpha": 1, "hex": "#F9FAFB" } },
+      "900": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.067, 0.094, 0.153], "alpha": 1, "hex": "#111827" } }
+    }
+  }
+}

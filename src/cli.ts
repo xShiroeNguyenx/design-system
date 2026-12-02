@@ -38,7 +38,7 @@ import {
   Stack,
   ThemeSource,
 } from "./engine/index.js";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fetchFigmaVariables } from "./figma-fetch.js";
@@ -407,7 +407,7 @@ const IMPORT_USAGE =
   "import: usage:\n" +
   "  dsmcp import --from css      --file tokens.css\n" +
   "  dsmcp import --from tailwind --file tailwind.config.js\n" +
-  "  dsmcp import --from dtcg     --file tokens.json | light=light.json,dark=dark.json | <export>/index.json\n" +
+  "  dsmcp import --from dtcg     --file tokens.json | <folder of per-mode files> | light=l.json,dark=d.json[,*=shared.json]\n" +
   "  dsmcp import --from figma    --file variables.json | --figma-file <fileKey>   (token: FIGMA_TOKEN env)\n" +
   "  add --out <dir> to save the result as a theme directory, --name <name> to name it";
 
@@ -419,15 +419,62 @@ const readJson = (file: string): unknown => {
   }
 };
 
-/** `--from dtcg --file …`: one document, `mode=file` pairs, or an index.json written by `dsmcp export`. */
-function dtcgInput(file: string): { document?: unknown; modes?: Record<string, unknown>; defaultMode?: string } {
-  if (file.includes("=")) {
-    const modes: Record<string, unknown> = {};
-    for (const pair of file.split(",")) {
-      const [mode, path] = pair.split("=").map((s) => s.trim());
-      if (!mode || !path) throw new UsageError(`--file: expected mode=path pairs, got '${pair}'`);
-      modes[mode] = readJson(path);
+/** `Light.tokens.json` -> `light`; `Dark Mode.json` -> `dark-mode`. */
+function modeNameFromFile(fileName: string): string {
+  const stem = fileName.replace(/\.json$/i, "").replace(/\.tokens$/i, "");
+  return stem.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "default";
+}
+
+/** Deep-merge DTCG documents; later ones win, tokens (objects with `$value`) are replaced whole. */
+function mergeDtcg(docs: unknown[]): Record<string, unknown> {
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const merge = (into: Record<string, unknown>, from: Record<string, unknown>): void => {
+    for (const [k, v] of Object.entries(from)) {
+      const cur = into[k];
+      if (isObj(cur) && isObj(v) && !("$value" in cur) && !("$value" in v)) merge(cur, v);
+      else into[k] = isObj(v) ? structuredClone(v) : v;
     }
+  };
+  const out: Record<string, unknown> = {};
+  for (const d of docs) if (isObj(d)) merge(out, d);
+  return out;
+}
+
+/**
+ * `--from dtcg --file …`: one document, a folder of per-mode files, `mode=file`
+ * pairs (with optional `*=shared.json`), or an index.json written by `dsmcp export`.
+ */
+function dtcgInput(file: string): { document?: unknown; modes?: Record<string, unknown>; defaultMode?: string } {
+  // A folder of per-mode files (e.g. an unzipped Figma "Export modes"): one mode per file.
+  if (!file.includes("=") && !file.includes(",") && existsSync(file) && statSync(file).isDirectory()) {
+    const names = readdirSync(file).filter((n) => n.toLowerCase().endsWith(".json") && n.toLowerCase() !== "index.json").sort();
+    if (!names.length) throw new UsageError(`--file: no .json files in ${file}`);
+    const modes: Record<string, unknown> = {};
+    for (const n of names) modes[modeNameFromFile(n)] = readJson(join(file, n));
+    return { modes };
+  }
+  if (file.includes("=") || file.includes(",")) {
+    const modes: Record<string, unknown> = {};
+    const shared: unknown[] = [];
+    for (const entry of file.split(",").map((s) => s.trim()).filter(Boolean)) {
+      const eq = entry.indexOf("=");
+      const mode = eq < 0 ? "*" : entry.slice(0, eq).trim();
+      const path = eq < 0 ? entry : entry.slice(eq + 1).trim();
+      if (!mode || !path) throw new UsageError(`--file: expected mode=path (or *=path for a file shared by every mode), got '${entry}'`);
+      // A bare folder among the entries: each of its files is a mode.
+      if (eq < 0 && existsSync(path) && statSync(path).isDirectory()) {
+        for (const n of readdirSync(path).filter((x) => x.toLowerCase().endsWith(".json") && x.toLowerCase() !== "index.json").sort()) {
+          modes[modeNameFromFile(n)] = readJson(join(path, n));
+        }
+        continue;
+      }
+      // `*=primitives.json` (or a bare path): tokens every mode shares — e.g. the
+      // primitives collection that a Figma semantic collection's aliases point into.
+      if (mode === "*") shared.push(readJson(path));
+      else modes[mode] = readJson(path);
+    }
+    if (!Object.keys(modes).length) throw new UsageError("--file: give at least one mode=path entry (a lone shared file has no mode).");
+    for (const mode of Object.keys(modes)) modes[mode] = mergeDtcg([...shared, modes[mode]]);
     return { modes };
   }
   const doc = readJson(file) as { modes?: Array<{ name?: string; file?: string }>; defaultMode?: string };

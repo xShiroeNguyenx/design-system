@@ -56,6 +56,10 @@ function collect(tree: Json, prefix: string, inherited: string | undefined, out:
     // A token: DTCG `$value`, or the Tokens Studio legacy pair `value` + `type`.
     const isToken = "$value" in node || ("value" in node && typeof node.type === "string");
     if (isToken) {
+      // Figma writes a BOOLEAN variable as a number tagged in $extensions — not a design token.
+      const ext = isObject(node.$extensions) ? node.$extensions : {};
+      const figma = isObject(ext["com.figma"]) ? ext["com.figma"] : {};
+      if (ext["com.figma.type"] === "boolean" || figma.type === "boolean") continue;
       const raw = "$value" in node ? node.$value : node.value;
       const leafType = (node.$type ?? node.type) as unknown;
       const desc = (node.$description ?? node.description) as unknown;

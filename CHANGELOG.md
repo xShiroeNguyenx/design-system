@@ -2,6 +2,28 @@
 
 All notable changes to `@shiroe_nguyen/dsmcp`.
 
+## 0.3.1
+
+### Added
+
+- **Figma's own variable export imports directly.** `dsmcp import --from dtcg
+  --file <folder>` reads a folder of per-mode files (each file becomes a mode
+  named after it), and `*=file` adds tokens shared by every mode — so a Semantic
+  collection's aliases resolve into a separately exported Primitives collection:
+  `--file "./figma/semantic,*=./figma/Primitives.tokens.json"`.
+- README: a step-by-step **From Figma to dsmcp** guide; the same on the live demo.
+
+### Changed
+
+- The DTCG importer skips Figma BOOLEAN variables (written as tagged numbers).
+- `import` names a theme after its folder when the file is a generic `index.json`.
+- npm keywords and description mention Figma, DTCG and CI.
+
+### Note
+
+- The Figma export reader follows the token format Figma documents; it has not
+  been run against a file exported from a live Figma account.
+
 ## 0.3.0
 
 ### Added

@@ -287,6 +287,32 @@ function howSection(): string {
   });
 }
 
+/** Landing only: the path from a Figma file to a governed codebase. */
+function figmaSection(): string {
+  const steps: Array<[string, string]> = [
+    ["Export your variables", "In Figma’s Variables panel, right-click a collection and choose <strong>Export modes</strong>. You get one JSON file per mode. Do it for each collection — typically <em>Primitives</em> and <em>Semantic</em>."],
+    ["Import them", "<code>dsmcp import</code> turns the files into a theme and prints a gap report: missing modes, aliases that do not resolve, text that fails contrast."],
+    ["Make it the active theme", "Point <code>theme-governance.config.json</code> at the folder and run <code>dsmcp doctor</code>. Every command and MCP tool now uses <em>your</em> tokens."],
+    ["Let the AI build with them", "Add the MCP server to Claude Code or Cursor. The model reads your tokens before it writes UI, and <code>dsmcp validate</code> rejects anything off-system."],
+  ];
+  const commands = `# 1 folder of per-mode files from the Semantic collection + the Primitives file its aliases point into
+npx -y ${PKG} import --from dtcg --file "./figma/semantic,*=./figma/Primitives.tokens.json" --out ./design/theme
+
+# then, in theme-governance.config.json:  { "stack": "css-vars", "theme": "./design/theme" }
+npx -y ${PKG} doctor`;
+  return section({
+    id: "figma",
+    eyebrow: "From Figma",
+    title: "Start from the variables you already have.",
+    desc: "No plugin and no API key: Figma exports variables as standard design-token JSON, and dsmcp reads it. Your design file becomes the contract the AI has to follow.",
+    body: `<div class="steps">${steps.map(([t, b]) => `<div class="step"><h3>${t}</h3><p>${b}</p></div>`).join("")}</div>
+      <div class="install figma-cmd">
+        ${codeBlock("terminal", commands)}
+        <p class="install__note">On a Figma Enterprise plan you can skip the export: <code>dsmcp import --from figma --figma-file &lt;fileKey&gt;</code> reads the variables over the REST API (token in the <code>FIGMA_TOKEN</code> environment variable). Tokens Studio and Style Dictionary JSON import the same way, and <code>dsmcp export</code> writes your theme back out as DTCG.</p>
+      </div>`,
+  });
+}
+
 function installSection(): string {
   const mac = `{
   "mcpServers": {
@@ -755,7 +781,7 @@ function demoHtml(theme: ThemeDefinition, modes: ModeName[], defaultMode: ModeNa
     ? "dsmcp is a Theme Governance MCP server and CLI: a contract that makes AI use your design tokens, components and states — plus enforcement that fails the build when it does not."
     : `Living documentation for the ${theme.name} design system: every token and governed component across ${modes.length} modes.`;
   const nav: Array<[string, string]> = [
-    ...(landing ? ([["why", "Why"], ["how", "How"]] as Array<[string, string]>) : []),
+    ...(landing ? ([["why", "Why"], ["how", "How"], ["figma", "Figma"]] as Array<[string, string]>) : []),
     ["modes", "Modes"],
     ["governance", "Governance"],
     ["components", "Components"],
@@ -803,6 +829,7 @@ ${googleFontsLinks(theme)}
     ${stats(theme, modes)}
     ${landing ? whySection(modes) : ""}
     ${landing ? howSection() : ""}
+    ${landing ? figmaSection() : ""}
     ${modesSection(theme, modes)}
     ${governanceSection(theme)}
     ${componentsSection(modes)}
