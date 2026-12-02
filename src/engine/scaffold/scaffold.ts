@@ -15,7 +15,7 @@ import {
   emitTailwindComponentsDoc,
   emitTailwindStarter,
 } from "../adapters/tailwind/emit.js";
-import { emitFlutterTheme, emitFlutterController } from "../adapters/flutter/emit.js";
+import { emitFlutterTheme, emitFlutterController, emitFlutterComponentsDoc } from "../adapters/flutter/emit.js";
 import { emitSwitcherJs } from "./switcher.js";
 import { buildArtifacts } from "./artifacts.js";
 
@@ -98,6 +98,7 @@ export function scaffoldTheme(theme: ThemeDefinition, opts: ScaffoldOptions): Sc
     const files: GeneratedFile[] = [
       { path: "lib/theme/app_theme.dart", content: emitFlutterTheme(theme, modes, defaultMode) },
       { path: "lib/theme/theme_controller.dart", content: emitFlutterController() },
+      { path: "COMPONENTS.md", content: emitFlutterComponentsDoc() },
       ...artifacts,
     ];
     return { stack, modes, defaultMode, switcherKind, files };

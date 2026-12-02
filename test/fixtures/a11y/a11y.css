@@ -1,0 +1,39 @@
+/* a11y fixture (css-vars). Expected, exactly:
+ *   focus-indicator  error   x2  (.cta:focus, input:focus-visible)
+ *   focus-indicator  warning x1  (.chip — nothing restores it)
+ *   target-size      warning x2  (.icon-btn height, .icon-btn width)
+ * Every interactive family below is state-complete, so the flagship rule stays quiet. */
+
+/* VIOLATION (error): outline removed on focus, nothing in its place */
+.cta:focus { outline: none; }
+
+/* VIOLATION (error): same, via outline-width */
+input:focus-visible { outline-width: 0; }
+
+/* OK: the outline is swapped for a border on focus */
+.field:focus-visible { outline: 0; border-color: var(--color-focus-ring); }
+
+/* VIOLATION (warning): reset on the resting state, no :focus-visible rule for .chip anywhere */
+.chip { outline: none; }
+
+/* OK: reset on the resting state, but a :focus-visible rule restores an indicator */
+.tag { outline: none; }
+.tag:focus-visible { outline: var(--focus-width) solid var(--color-focus-ring); }
+
+/* dsmcp-ignore focus-indicator: focus is drawn by the parent combobox */
+.option:focus { outline: none; }
+
+/* VIOLATION x2 (warning): a 16x20px button */
+button.icon-btn { height: 16px; width: 20px; }
+
+/* OK: small box but min-size brings the target to 24px */
+button.dot { height: 12px; min-height: 24px; width: 1.5rem; }
+
+/* OK: token-sized (the theme's business), and links are exempt */
+button.sized { height: var(--space-6); }
+a.inline { height: 12px; }
+
+/* keep the flagship rule quiet: complete state matrices */
+button:hover, button:active, button:focus-visible, button:disabled { opacity: var(--opacity-muted); }
+input:hover, input:disabled { opacity: var(--opacity-muted); }
+a:hover, a:active, a:focus-visible { text-decoration: underline; }

@@ -75,7 +75,7 @@
     </div>
     </div>
   </section>
-    <div class="wrap"><div class="stats"><div class="stat"><span class="stat__num">18</span><span class="stat__label">color modes</span></div><div class="stat"><span class="stat__num">6</span><span class="stat__label">typefaces</span></div><div class="stat"><span class="stat__num">313</span><span class="stat__label">design tokens</span></div><div class="stat"><span class="stat__num">13</span><span class="stat__label">governed components</span></div><div class="stat"><span class="stat__num">12</span><span class="stat__label">enforced rules</span></div></div></div>
+    <div class="wrap"><div class="stats"><div class="stat"><span class="stat__num">18</span><span class="stat__label">color modes</span></div><div class="stat"><span class="stat__num">6</span><span class="stat__label">typefaces</span></div><div class="stat"><span class="stat__num">313</span><span class="stat__label">design tokens</span></div><div class="stat"><span class="stat__num">13</span><span class="stat__label">governed components</span></div><div class="stat"><span class="stat__num">15</span><span class="stat__label">enforced rules</span></div></div></div>
     
     
     <section class="section" id="modes">
@@ -236,7 +236,7 @@
       <div class="section__head">
         <span class="eyebrow">Governance in action</span>
         <h2>Drift goes in. Findings come out.</h2>
-        <p class="section__desc">This is real output: the snippet on the left was run through the validator when this page was generated. Nothing here is mocked.</p>
+        <p class="section__desc">This is real output: the snippet on the left was run through the validator and the fixer when this page was generated. Nothing here is mocked.</p>
       </div>
       <div class="gov">
       <div class="gov__col">
@@ -275,17 +275,17 @@
 <li class="finding">
           <span class="finding__head"><span class="badge badge--warning">warning</span><code class="finding__rule">no-raw-spacing</code></span>
           <span>Raw length '12px' in 'padding'. Use a spacing token: var(--space-*).</span>
-          <span class="finding__fix">fix: Replace ''12px'' with var(--space-3) (token space.3).</span>
+          <span class="finding__fix">fix: Replace '12px' with var(--space-3) (token space.3).</span>
         </li>
 <li class="finding">
           <span class="finding__head"><span class="badge badge--warning">warning</span><code class="finding__rule">no-raw-spacing</code></span>
           <span>Raw length '18px' in 'padding'. Use a spacing token: var(--space-*).</span>
-          <span class="finding__fix">hint: ''18px'' is off-scale. Nearest token: var(--space-4) (16px) — pick it, or add a token.</span>
+          <span class="finding__fix">hint: '18px' is off-scale. Nearest token: var(--space-4) (16px) — pick it, or add a token.</span>
         </li>
 <li class="finding">
           <span class="finding__head"><span class="badge badge--warning">warning</span><code class="finding__rule">no-raw-radius</code></span>
           <span>Raw length '6px' in 'border-radius'. Use a radius token: var(--radius-*).</span>
-          <span class="finding__fix">hint: ''6px'' is off-scale. Nearest token: var(--radius-sm) (4px) — pick it, or add a token.</span>
+          <span class="finding__fix">hint: '6px' is off-scale. Nearest token: var(--radius-sm) (4px) — pick it, or add a token.</span>
         </li>
 <li class="finding">
           <span class="finding__head"><span class="badge badge--warning">warning</span><code class="finding__rule">no-raw-shadow</code></span>
@@ -300,8 +300,21 @@
       </div>
       <div class="gov__col">
         <div class="code">
-      <div class="code__bar"><span>promo.css — the governed version</span><button class="btn btn--secondary btn--sm" type="button" data-copy-from="code-2">Copy</button></div>
+      <div class="code__bar"><span>promo.css — after dsmcp fix (3 automatic fixes)</span><button class="btn btn--secondary btn--sm" type="button" data-copy-from="code-2">Copy</button></div>
       <pre><code id="code-2">.promo {
+  background: var(--color-blue-500);
+  padding: var(--space-3) 18px;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  font-family: Arial, sans-serif;
+}
+.promo button:hover { background: var(--color-blue-700); }</code></pre>
+    </div>
+        <div class="verdict"><span>dsmcp fix, then validate<br /><span class="verdict__score">68/100</span></span><span class="badge badge--danger">FAIL — exit 1</span><span>2 errors, 4 warnings</span></div>
+        <div class="alert" role="note"><span class="alert__title">It only fixes what cannot be wrong</span>An exact color match or an on-scale length is rewritten; an off-scale value, a hand-written shadow or a missing state needs a decision, so it is left for you (or the model).</div>
+        <div class="code">
+      <div class="code__bar"><span>promo.css — finished by hand</span><button class="btn btn--secondary btn--sm" type="button" data-copy-from="code-3">Copy</button></div>
+      <pre><code id="code-3">.promo {
   background: var(--color-action-primary-bg);
   color: var(--color-action-primary-fg);
   padding: var(--space-3) var(--space-4);
@@ -517,8 +530,8 @@
         <details><summary>Blueprint CSS</summary><pre><code>/* Governed checkbox — native &lt;input type=&quot;checkbox&quot;&gt;, themed through accent-color. */
 .checkbox {
   flex: none;
-  width: var(--space-5);
-  height: var(--space-5);
+  width: var(--space-6);
+  height: var(--space-6);
   margin: 0;
   accent-color: var(--color-action-primary-bg);
   cursor: pointer;
@@ -1233,6 +1246,13 @@
         <span class="contrast__info">
           <span class="contrast__pair">status.danger.fg on status.danger.bg</span>
           <span class="contrast__ratio"><span data-ratio>4.83:1</span><span class="badge badge--success" data-verdict>AA pass</span></span>
+        </span>
+      </div>
+<div class="contrast__row" data-ratios="{&quot;light&quot;:5.17,&quot;high-contrast-light&quot;:6.7,&quot;sepia&quot;:5.31,&quot;solarized-light&quot;:5.92,&quot;love&quot;:4.25,&quot;sakura&quot;:5.65,&quot;forest&quot;:4.59}" data-min="3">
+        <span class="contrast__sample" style="background:var(--color-bg-default);color:var(--color-focus-ring)">Aa</span>
+        <span class="contrast__info">
+          <span class="contrast__pair">focus.ring on bg.default</span>
+          <span class="contrast__ratio"><span data-ratio>5.17:1</span><span class="badge badge--success" data-verdict>AA pass</span></span>
         </span>
       </div></div>
 <h3 class="subhead">Palette</h3>

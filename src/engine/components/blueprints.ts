@@ -74,8 +74,8 @@ const SELECT_CSS = `/* Governed select — native <select>, same field look as .
 const CHECKBOX_CSS = `/* Governed checkbox — native <input type="checkbox">, themed through accent-color. */
 .checkbox {
   flex: none;
-  width: var(--space-5);
-  height: var(--space-5);
+  width: var(--space-6);
+  height: var(--space-6);
   margin: 0;
   accent-color: var(--color-action-primary-bg);
   cursor: pointer;

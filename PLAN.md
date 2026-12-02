@@ -28,7 +28,9 @@
 - **Demo** thành trang landing: mode gallery, lần chạy validator thật, specimen component, token bấm-để-copy, tỉ lệ tương phản theo mode.
 - CSS sinh ra: `color-scheme` theo mode, tắt motion theo `prefers-reduced-motion`, component nằm trong `@layer dsmcp`.
 
-**Hoãn lại có chủ đích**: importer **Figma** (§13); luật **interactive-states cho Flutter** (§5 chỉ chốt luật color-literal cho Flutter); **font-pack cho Flutter** (cần `ThemeData.fontFamily` riêng); **HTTP transport**; **đóng gói/publish**. Component mới của v0.2.0 **chưa có blueprint Tailwind / Flutter** (chỉ css-vars / vanilla).
+**v0.3.0 (2026-12-01)**: `dsmcp fix` + tool `fix_code` (chỉ áp fix xác định, không đổi hiển thị); quét **JSX/TSX + CSS-in-JS** (style object, styled-components/Emotion, class trong `cn()`); **blueprint Tailwind + Flutter cho cả 13 component** (Flutter thêm `StatusColors` ThemeExtension). Cùng bản: **importer Figma Variables + DTCG, `dsmcp export` (DTCG chuẩn)**; **báo cáo CI** (`--format sarif|github|markdown`, `--baseline`); luật **`focus-indicator`, `target-size`, `interactive-completeness-dart`**; `contrast-aa` kiểm cả hover/active/focus ring (tính được `color-mix()`). 13 tool, 15 luật.
+
+**Hoãn lại có chủ đích**: **font-pack cho Flutter** (cần `ThemeData.fontFamily` riêng); **HTTP transport**; **đóng gói/publish**. Chưa quét: Vue `:style`, CSS-in-JS dạng object (`styled.div({…})`, `sx`), class ghép lúc chạy.
 
 ---
 

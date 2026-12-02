@@ -82,7 +82,7 @@ eq("vue raw color", countBy(vue.findings, "no-raw-color"), 1);
 eq("vue raw spacing", countBy(vue.findings, "no-raw-spacing"), 1);
 
 // 5. every rule in the catalog has a detector or is a theme rule (no silent no-op)
-const all = validateCode({ stack: "css-vars", code: ".x{color:#fff;padding:3px;border-radius:3px;box-shadow:0 0 3px #000;font-size:11px} button:hover{color:#fff}", path: "x.css" });
+const all = validateCode({ stack: "css-vars", code: ".x{color:#fff;padding:3px;border-radius:3px;box-shadow:0 0 3px #000;font-size:11px} button:hover{color:#fff;height:10px} .y:focus{outline:none}", path: "x.css" });
 for (const def of RULE_DEFS.filter((r) => r.kind === "code" && r.appliesTo.includes("css-vars") && r.id !== "single-mode-strategy")) {
   if (!countBy(all.findings, def.id)) fail(`rule '${def.id}' is in the catalog but produced no finding`);
 }

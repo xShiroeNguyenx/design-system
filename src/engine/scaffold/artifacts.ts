@@ -93,9 +93,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      # Findings show up as inline annotations on the pull request.
       - name: Validate design-system compliance
-        run: |
-          ${guardedValidate(invoke).split("\n").join("\n          ")}
+        run: ${invoke} validate . --format github
+      # The score and the findings table, on the run's summary page.
+      - name: Compliance summary
+        if: always()
+        run: ${invoke} report . --format markdown >> "$GITHUB_STEP_SUMMARY"
+      # Adopting on an existing codebase? Commit a baseline (\`${invoke} report . --json > dsmcp-baseline.json\`)
+      # and add  --baseline dsmcp-baseline.json  to both steps: only NEW errors fail the build.
+      # For code scanning: \`${invoke} report . --format sarif --output dsmcp.sarif\` + github/codeql-action/upload-sarif.
 `;
 
   // Snippet (not a clobber of .claude/settings.json): paste into hooks.Stop.

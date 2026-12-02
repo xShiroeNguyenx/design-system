@@ -23,13 +23,25 @@ import {
   ejectDefaultTheme,
   checkComponentCoverage,
   runThemeRules,
+  collectProjectFiles,
+  fixFiles,
+  exportDtcg,
+  themeToFiles,
+  formatReport,
+  compareToBaseline,
+  parseBaseline,
+  packageVersion,
+  REPORT_FORMATS,
+  ReportFormat,
+  BaselineComparison,
   CONFIG_FILE,
   Stack,
   ThemeSource,
 } from "./engine/index.js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative, resolve as resolvePath } from "node:path";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
+import { fetchFigmaVariables } from "./figma-fetch.js";
 
 const STACKS: Stack[] = ["css-vars", "tailwind", "vanilla", "flutter"];
 
@@ -94,14 +106,18 @@ function printHelp(): void {
       "  component   Print a governed component blueprint [name] [--stack <s>] [--json]",
       "  scaffold    Generate theme + adoption artifacts  --out <dir> [--stack <s>] [--modes light,dark]",
       "  demo        Generate the showcase site           --out <dir> [--modes ...] [--landing] [--listing-badge]",
-      "  validate    Validate a dir against the contract  [path] [--stack <s>] [--code-only] [--json]  (exit 1 on errors)",
-      "  report      Compliance report + score            [path] [--stack <s>] [--json]                (always exit 0)",
-      "  import      Import a theme -> DTCG + gap report  --from css|tailwind --file <path> [--json]",
+      "  validate    Validate a dir against the contract  [path] [--stack <s>] [--code-only] [--format <f>] [--baseline <report.json>] [--output <file>]",
+      "  fix         Apply the deterministic fixes        [path] [--stack <s>] [--dry-run] [--json]",
+      "  report      Compliance report + score            [path] [--stack <s>] [--format <f>] [--baseline …] [--output <file>]   (always exit 0)",
+      "  import      Import a theme + gap report          --from css|tailwind|dtcg|figma --file <path> [--out <dir>] [--json]",
+      "  export      Export the theme as DTCG JSON        --out <dir> [--modes light,dark] [--resolved]",
       "  theme-init  Copy the default theme to edit as your own  --out <dir>",
       "  doctor      Check the active theme (tokens, contrast, component coverage)",
       "  help        Show this help",
       "",
       "Stacks: " + STACKS.join(", "),
+      "Formats (--format): " + REPORT_FORMATS.join(", ") + "   (--json = --format json)",
+      "validate exits 1 on any error; with --baseline, only on errors the baseline does not have.",
       "",
       "Active theme (every command): --theme <dir>  >  DSMCP_THEME  >  \"theme\" in",
       `${CONFIG_FILE}  >  bundled default. validate/report also read "stack" and`,
@@ -223,16 +239,21 @@ function cmdDemo(flags: Flags): number {
   return 0;
 }
 
-function printReport(report: ReturnType<typeof validateProject>): void {
+/** The findings (and, when `withScore`, the score line) as text lines. */
+function reportLines(report: ReturnType<typeof validateProject>, withScore: boolean): string[] {
+  const lines: string[] = [];
   for (const f of report.findings) {
     const loc = f.file ? `${f.file}${f.line ? ":" + f.line : ""}` : f.tokenPath ?? "";
     const mode = f.mode ? ` (${f.mode})` : "";
-    process.stdout.write(`  [${f.severity}] ${f.ruleId} ${loc}${mode}\n      ${f.message}\n`);
-    if (f.suggestedFix) process.stdout.write(`      fix: ${f.suggestedFix}\n`);
+    lines.push(`  [${f.severity}] ${f.ruleId} ${loc}${mode}\n      ${f.message}\n`);
+    if (f.suggestedFix) lines.push(`      fix: ${f.suggestedFix}\n`);
   }
-  process.stdout.write(
-    `\nscore ${report.score}/100 — ${report.errors} error(s), ${report.warnings} warning(s) — ${report.pass ? "PASS" : "FAIL"}\n`
-  );
+  if (withScore) {
+    lines.push(
+      `\nscore ${report.score}/100 — ${report.errors} error(s), ${report.warnings} warning(s) — ${report.pass ? "PASS" : "FAIL"}\n`
+    );
+  }
+  return lines;
 }
 
 /** Shared by validate + report: the project's own theme, stack and overrides. */
@@ -253,60 +274,237 @@ function describeRun(cmd: string, dir: string, stack: Stack, src: ThemeSource, s
   return `dsmcp ${cmd}: ${dir} — stack ${stack}, theme ${theme}, ${scanned ?? 0} file(s) scanned\n`;
 }
 
-function cmdValidate(positionals: string[], flags: Flags): number {
-  const dir = positionals[0] ?? ".";
-  const { report, stack, src } = runValidation(dir, flags, flags["code-only"] === true);
-  if (flags.json) {
-    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-  } else {
-    process.stdout.write(describeRun("validate", dir, stack, src, report.scannedFiles));
-    printReport(report);
-    if (!report.scannedFiles) {
-      process.stdout.write("  note: 0 files scanned — nothing was checked by the code rules (wrong path or stack?).\n");
-    }
+/** `--format <f>` (or the `--json` shorthand); unknown values are rejected. */
+function formatFrom(flags: Flags): ReportFormat {
+  if (flags.format === undefined) return flags.json ? "json" : "text";
+  if (typeof flags.format === "string" && (REPORT_FORMATS as readonly string[]).includes(flags.format)) {
+    return flags.format as ReportFormat;
   }
-  return report.pass ? 0 : 1; // 0/1 only — never 2 (generated hooks rely on this)
+  throw new UsageError(`--format must be one of: ${REPORT_FORMATS.join(", ")} (got ${JSON.stringify(flags.format)})`);
+}
+
+/**
+ * Run the rules and render the result. Shared by `validate` and `report`.
+ * `--baseline <report.json>` judges the run by what it ADDED over that report.
+ * Returns the exit code a gate should use.
+ */
+function emitValidation(cmd: "validate" | "report", positionals: string[], flags: Flags, codeOnly: boolean): number {
+  const dir = positionals[0] ?? ".";
+  const format = formatFrom(flags);
+  const { report, stack, src } = runValidation(dir, flags, codeOnly);
+
+  let comparison: BaselineComparison | undefined;
+  if (flags.baseline !== undefined) {
+    if (typeof flags.baseline !== "string") throw new UsageError("--baseline needs a file: --baseline <report.json>");
+    if (!existsSync(flags.baseline)) throw new UsageError(`--baseline file not found: ${flags.baseline}. Create it with: dsmcp report --json`);
+    comparison = compareToBaseline(report, parseBaseline(readFileSync(flags.baseline, "utf8"), flags.baseline));
+  }
+
+  let text: string;
+  if (format === "text") {
+    const lines: string[] = [describeRun(cmd, dir, stack, src, report.scannedFiles)];
+    if (comparison) {
+      const sign = comparison.delta > 0 ? "+" : "";
+      lines.push(...reportLines({ ...report, findings: comparison.added }, false));
+      lines.push(
+        `\nscore ${report.score}/100 (baseline ${comparison.baselineScore}, ${sign}${comparison.delta}) — ` +
+          `${comparison.added.length} new (${comparison.newErrors} error(s)), ${comparison.fixed.length} fixed, ` +
+          `${comparison.unchanged} unchanged — ${comparison.newErrors ? "FAIL (new errors)" : "PASS"}\n`
+      );
+    } else {
+      lines.push(...reportLines(report, true));
+    }
+    if (!report.scannedFiles) lines.push("  note: 0 files scanned — nothing was checked by the code rules (wrong path or stack?).\n");
+    text = lines.join("");
+  } else {
+    text = formatReport(report, format, {
+      version: packageVersion(),
+      stack,
+      theme: src.theme.name,
+      baseDir: relative(process.cwd(), resolvePath(dir)).replace(/\\/g, "/"),
+      // Theme findings have no source line: attach them to the theme's manifest when it lives in the repo.
+      themeFile: src.origin === "default" ? undefined : relative(process.cwd(), join(src.dir, "manifest.json")).replace(/\\/g, "/"),
+      comparison,
+    });
+  }
+
+  if (flags.output !== undefined) {
+    if (typeof flags.output !== "string") throw new UsageError("--output needs a file: --output <path>");
+    writeFileSync(flags.output, text, "utf8");
+    process.stdout.write(`✓ ${format} report -> ${flags.output} (score ${report.score}/100, ${report.errors} error(s), ${report.warnings} warning(s))\n`);
+  } else {
+    process.stdout.write(text);
+  }
+  // With a baseline only NEW errors fail; without one, any error does.
+  return comparison ? (comparison.newErrors ? 1 : 0) : report.pass ? 0 : 1;
+}
+
+function cmdValidate(positionals: string[], flags: Flags): number {
+  // 0/1 only — never 2 (generated hooks rely on this)
+  return emitValidation("validate", positionals, flags, flags["code-only"] === true);
 }
 
 function cmdReport(positionals: string[], flags: Flags): number {
-  const dir = positionals[0] ?? ".";
-  const { report, stack, src } = runValidation(dir, flags, false);
-  if (flags.json) process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-  else {
-    process.stdout.write(describeRun("report", dir, stack, src, report.scannedFiles));
-    printReport(report);
-  }
+  emitValidation("report", positionals, flags, false);
   return 0; // report is an artifact — never fails the process
 }
 
-function cmdImport(flags: Flags): number {
+/**
+ * Apply the deterministic fixes in place. `--dry-run` prints them without
+ * writing. Only rewrites a file it actually changed.
+ */
+function cmdFix(positionals: string[], flags: Flags): number {
+  const dir = positionals[0] ?? ".";
+  const dryRun = flags["dry-run"] === true;
+  const src = activeTheme(flags, dir);
+  const stack = stackFrom(flags, src.stack);
+  const files = collectProjectFiles(dir);
+  const result = fixFiles(files, { stack, theme: src.theme, severityOverrides: src.severityOverrides });
+  const changed = result.files.filter((f) => f.applied.length);
+
+  if (!dryRun) {
+    for (const f of changed) writeFileSync(join(dir, f.path), f.content, "utf8");
+  }
+  if (flags.json) {
+    process.stdout.write(
+      JSON.stringify(
+        {
+          dryRun,
+          stack,
+          applied: result.appliedCount,
+          files: changed.map((f) => ({ path: f.path, applied: f.applied })),
+          before: result.before,
+          after: result.after,
+        },
+        null,
+        2
+      ) + "\n"
+    );
+    return 0;
+  }
+  process.stdout.write(describeRun(dryRun ? "fix --dry-run" : "fix", dir, stack, src, files.length));
+  for (const f of changed) {
+    process.stdout.write(`\n  ${f.path}\n`);
+    for (const a of f.applied) {
+      process.stdout.write(`    ${a.line}: [${a.ruleId}]\n      - ${a.before}\n      + ${a.after}\n`);
+    }
+  }
+  const verb = dryRun ? "would apply" : "applied";
+  process.stdout.write(
+    `\n${verb} ${result.appliedCount} fix(es) in ${changed.length} file(s) — score ${result.before.score} -> ${result.after.score}/100\n`
+  );
+  const left = result.after.findings.length;
+  if (left) {
+    process.stdout.write(
+      `${left} finding(s) need a decision and were left alone (${result.after.errors} error(s), ${result.after.warnings} warning(s)). Run \`dsmcp validate\` to see them.\n`
+    );
+  }
+  if (!files.length) process.stdout.write("  note: 0 files scanned — nothing was checked (wrong path?).\n");
+  return 0;
+}
+
+const IMPORT_USAGE =
+  "import: usage:\n" +
+  "  dsmcp import --from css      --file tokens.css\n" +
+  "  dsmcp import --from tailwind --file tailwind.config.js\n" +
+  "  dsmcp import --from dtcg     --file tokens.json | light=light.json,dark=dark.json | <export>/index.json\n" +
+  "  dsmcp import --from figma    --file variables.json | --figma-file <fileKey>   (token: FIGMA_TOKEN env)\n" +
+  "  add --out <dir> to save the result as a theme directory, --name <name> to name it";
+
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    throw new Error(`${file}: ${(err as Error).message}`);
+  }
+};
+
+/** `--from dtcg --file …`: one document, `mode=file` pairs, or an index.json written by `dsmcp export`. */
+function dtcgInput(file: string): { document?: unknown; modes?: Record<string, unknown>; defaultMode?: string } {
+  if (file.includes("=")) {
+    const modes: Record<string, unknown> = {};
+    for (const pair of file.split(",")) {
+      const [mode, path] = pair.split("=").map((s) => s.trim());
+      if (!mode || !path) throw new UsageError(`--file: expected mode=path pairs, got '${pair}'`);
+      modes[mode] = readJson(path);
+    }
+    return { modes };
+  }
+  const doc = readJson(file) as { modes?: Array<{ name?: string; file?: string }>; defaultMode?: string };
+  if (Array.isArray(doc?.modes) && doc.modes.every((m) => typeof m?.name === "string" && typeof m?.file === "string")) {
+    const modes: Record<string, unknown> = {};
+    for (const m of doc.modes) modes[m.name!] = readJson(join(dirname(file), m.file!));
+    return { modes, defaultMode: doc.defaultMode };
+  }
+  return { document: doc };
+}
+
+async function cmdImport(flags: Flags): Promise<number> {
   const from = typeof flags.from === "string" ? flags.from : "";
   const file = typeof flags.file === "string" ? flags.file : "";
-  if ((from !== "css" && from !== "tailwind") || !file) {
-    throw new UsageError("import: usage: dsmcp import --from css|tailwind --file <path>");
+  const figmaKey = typeof flags["figma-file"] === "string" ? flags["figma-file"] : "";
+  if (!["css", "tailwind", "dtcg", "figma"].includes(from) || (!file && !(from === "figma" && figmaKey))) {
+    throw new UsageError(IMPORT_USAGE);
   }
+  // Default name: the file's own, or its folder's when the file is a generic index.json.
+  const stem = basename(file || figmaKey).replace(/\.[^.]+$/, "");
+  const name =
+    typeof flags.name === "string" ? flags.name : stem === "index" && file ? basename(dirname(resolvePath(file))) : stem;
   let result;
   try {
     if (from === "css") {
-      result = importTheme({ format: "css", source: readFileSync(file, "utf8"), name: file });
-    } else {
+      result = importTheme({ format: "css", source: readFileSync(file, "utf8"), name });
+    } else if (from === "tailwind") {
       const abs = resolvePath(process.cwd(), file);
-      const config = file.endsWith(".json")
-        ? JSON.parse(readFileSync(abs, "utf8"))
-        : createRequire(import.meta.url)(abs);
-      result = importTheme({ format: "tailwind", config, name: file });
+      const config = file.endsWith(".json") ? readJson(abs) : createRequire(import.meta.url)(abs);
+      result = importTheme({ format: "tailwind", config, name });
+    } else if (from === "dtcg") {
+      result = importTheme({ format: "dtcg", ...dtcgInput(file), name });
+    } else {
+      const data = file
+        ? readJson(file)
+        : await fetchFigmaVariables({ fileKey: figmaKey, token: process.env.FIGMA_TOKEN, baseUrl: process.env.FIGMA_API_BASE });
+      result = importTheme({ format: "figma", data, name });
     }
   } catch (err) {
+    if (err instanceof UsageError) throw err;
     process.stderr.write(`✗ import failed: ${(err as Error).message}\n`);
     return 1;
   }
+
+  let saved: { out: string; written: string[]; skipped: string[] } | undefined;
+  if (flags.out !== undefined) {
+    const out = requireOut("import", flags);
+    saved = { out, ...writeFiles(out, themeToFiles(result.theme)) };
+  }
   if (flags.json) {
-    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    process.stdout.write(JSON.stringify(saved ? { ...result, saved } : result, null, 2) + "\n");
     return 0;
   }
   process.stdout.write(`imported '${result.theme.name}' — modes: ${result.theme.modes.map((m) => m.name).join(", ")}\n`);
   process.stdout.write(`compliance score ${result.report.score}/100\n\nGaps:\n`);
   for (const g of result.gaps) process.stdout.write(`  - ${g}\n`);
+  if (saved) {
+    process.stdout.write(`\n✓ theme directory -> ${saved.out} (written: ${saved.written.length}, kept existing: ${saved.skipped.length})\n`);
+    process.stdout.write(`  Activate it: add  "theme": "${saved.out.replace(/\\/g, "/")}"  to ${CONFIG_FILE}, then run \`dsmcp doctor\`.\n`);
+  } else {
+    process.stdout.write("\n(nothing was saved — add --out <dir> to write it as a theme directory)\n");
+  }
+  return 0;
+}
+
+/** Write the active theme as standard DTCG JSON (one file per mode). */
+function cmdExport(flags: Flags): number {
+  const format = flags.format === undefined ? "dtcg" : flags.format;
+  if (format !== "dtcg") throw new UsageError(`export: --format must be dtcg (got ${JSON.stringify(format)})`);
+  const out = requireOut("export", flags);
+  const { theme } = activeTheme(flags);
+  const files = exportDtcg(theme, { modes: parseModes(flags), resolved: flags.resolved === true });
+  const w = writeFiles(out, files);
+  process.stdout.write(
+    `✓ exported '${theme.name}' as DTCG -> ${out} [${w.written.length} files: one tokens.<mode>.json per mode + index.json]\n` +
+      `  aliases ${flags.resolved === true ? "resolved to final values" : "kept as {references} (use --resolved to flatten)"}; derived colors are written as hex.\n`
+  );
   return 0;
 }
 
@@ -357,7 +555,7 @@ function cmdDoctor(flags: Flags): number {
   return 1;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const [, , cmd, ...rest] = process.argv;
   const { positionals, flags } = parseArgs(rest);
 
@@ -391,8 +589,14 @@ function main(): void {
       case "report":
         code = cmdReport(positionals, flags);
         break;
+      case "fix":
+        code = cmdFix(positionals, flags);
+        break;
       case "import":
-        code = cmdImport(flags);
+        code = await cmdImport(flags);
+        break;
+      case "export":
+        code = cmdExport(flags);
         break;
       case "theme-init":
         code = cmdThemeInit(flags);
@@ -415,4 +619,4 @@ function main(): void {
   process.exit(code);
 }
 
-main();
+void main();

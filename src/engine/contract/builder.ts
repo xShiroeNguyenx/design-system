@@ -118,7 +118,8 @@ export function buildInstructionBlock(theme: ThemeDefinition, stack: Stack): str
     "4. Every semantic token MUST resolve in EVERY declared mode; do not author a value for only one mode.",
     "5. Use a SINGLE mode strategy: `data-theme=\"<mode>\"`. Do not mix multiple theming mechanisms.",
     `6. Follow the stack guide: ${STACK_GUIDES[stack]}`,
-    "7. Before finishing, run the validator (`dsmcp validate`) and fix every `error` finding.",
+    "7. Before finishing, run the validator (`dsmcp validate`, or the `validate_code` tool) and fix every `error` finding. " +
+      "`dsmcp fix` / `fix_code` applies the deterministic fixes; the rest need your decision.",
     "",
     "Call `get_component_spec` for any component you build to copy the governed blueprint instead of inventing styles.",
   ].join("\n");

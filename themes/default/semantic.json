@@ -87,8 +87,8 @@
           "future": "{color.future.bg}", "aurora": "{color.aurora.bg}"
         } },
         "border":   { "$value": { "light": "{color.blue.600}",  "dark": "{color.blue.500}" } },
-        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.primary.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.primary.bg} 84%, {color.white})" } },
-        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.primary.bg} 72%, {color.black})", "dark": "color-mix(in oklab, {color.action.primary.bg} 70%, {color.white})" } },
+        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.primary.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.primary.bg} 86%, {color.black})", "future": "color-mix(in oklab, {color.action.primary.bg} 84%, {color.white})", "aurora": "color-mix(in oklab, {color.action.primary.bg} 84%, {color.white})" } },
+        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.primary.bg} 72%, {color.black})", "dark": "color-mix(in oklab, {color.action.primary.bg} 72%, {color.black})", "future": "color-mix(in oklab, {color.action.primary.bg} 70%, {color.white})", "aurora": "color-mix(in oklab, {color.action.primary.bg} 70%, {color.white})" } },
         "disabled": { "$value": "color-mix(in oklab, {color.text.muted} 30%, {color.bg.default})" },
         "focus":    { "$value": { "light": "{color.action.primary.bg}", "dark": "color-mix(in oklab, {color.action.primary.bg} 70%, {color.white})" } }
       },
@@ -117,8 +117,8 @@
           "synthwave": "{color.synthwave.line}", "sakura": "{color.sakura.line}", "forest": "{color.forest.line}",
           "ocean": "{color.ocean.line}", "coffee": "{color.coffee.line}", "aurora": "{color.aurora.line}"
         } },
-        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.secondary.bg} 93%, {color.black})", "dark": "color-mix(in oklab, {color.action.secondary.bg} 90%, {color.white})" } },
-        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.secondary.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.secondary.bg} 82%, {color.white})" } },
+        "hover":    { "$value": "color-mix(in oklab, {color.action.secondary.bg} 93%, {color.black})" },
+        "active":   { "$value": "color-mix(in oklab, {color.action.secondary.bg} 86%, {color.black})" },
         "disabled": { "$value": "color-mix(in oklab, {color.text.muted} 30%, {color.bg.default})" },
         "focus":    { "$value": "{color.focus.ring}" }
       },
@@ -140,8 +140,8 @@
           "synthwave": "{color.synthwave.danger}", "sakura": "{color.sakura.danger}", "forest": "{color.forest.danger}",
           "ocean": "{color.ocean.danger}", "coffee": "{color.coffee.danger}", "aurora": "{color.aurora.danger}"
         } },
-        "hover":    { "$value": { "light": "color-mix(in oklab, {color.action.danger.bg} 86%, {color.black})", "dark": "color-mix(in oklab, {color.action.danger.bg} 84%, {color.white})" } },
-        "active":   { "$value": { "light": "color-mix(in oklab, {color.action.danger.bg} 72%, {color.black})", "dark": "color-mix(in oklab, {color.action.danger.bg} 70%, {color.white})" } },
+        "hover":    { "$value": "color-mix(in oklab, {color.action.danger.bg} 86%, {color.black})" },
+        "active":   { "$value": "color-mix(in oklab, {color.action.danger.bg} 72%, {color.black})" },
         "disabled": { "$value": "color-mix(in oklab, {color.text.muted} 30%, {color.bg.default})" },
         "focus":    { "$value": { "light": "{color.action.danger.bg}", "dark": "color-mix(in oklab, {color.action.danger.bg} 70%, {color.white})" } }
       }

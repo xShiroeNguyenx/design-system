@@ -1,6 +1,6 @@
 {
   "name": "@shiroe_nguyen/dsmcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Theme Governance MCP — contract + enforcement for consistent, mode-aware design systems (DTCG tokens, N color modes, independent typeface axis, 4 stacks).",
   "type": "module",
   "bin": {
@@ -24,7 +24,7 @@
     "dev": "tsc -p tsconfig.json --watch",
     "start": "node dist/mcp/server.js",
     "cli": "node dist/cli.js",
-    "test": "npm run build && node test/smoke-mcp.mjs && node test/verify-scaffold.mjs && node test/verify-validator.mjs && node test/verify-importer.mjs && node test/verify-project.mjs",
+    "test": "npm run build && node test/smoke-mcp.mjs && node test/verify-scaffold.mjs && node test/verify-validator.mjs && node test/verify-importer.mjs && node test/verify-project.mjs && node test/verify-sources.mjs && node test/verify-ecosystem.mjs",
     "doctor": "node dist/cli.js doctor",
     "examples": "npm run build && node test/regen-examples.mjs",
     "prepublishOnly": "npm test"

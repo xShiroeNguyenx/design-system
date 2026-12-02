@@ -13,24 +13,35 @@ import { Finding } from "./types.js";
 
 const SEMANTIC_RE = /^color\.(bg|text|border|action)\b/;
 
-/** value (normalized hex) -> token path, semantic preferred over primitive. */
-function buildReverseColorMap(theme: ThemeDefinition): Map<string, string> {
+/**
+ * value (normalized hex) -> token path, semantic preferred over primitive.
+ *
+ * With `invariantOnly`, only tokens whose value is the SAME in every mode
+ * qualify (in practice the primitives). That is what an automatic rewrite must
+ * use: `color: #fff` -> `var(--color-white)` renders identically everywhere,
+ * whereas `var(--color-bg-default)` would silently turn dark in dark mode.
+ */
+function buildReverseColorMap(theme: ThemeDefinition, invariantOnly = false): Map<string, string> {
   const ctx = createContext(theme);
   const map = new Map<string, string>();
   const defaultMode = theme.defaultMode;
+  const modes = theme.modes.map((m) => m.name);
   for (const [path] of flattenTokens(theme.tokens)) {
     if (!path.startsWith("color.")) continue;
     let value: string;
     try {
       value = String(resolveToken(path, defaultMode, ctx));
+      if (invariantOnly && !modes.every((m) => String(resolveToken(path, m, ctx)) === value)) continue;
     } catch {
       continue;
     }
     if (!/^#[0-9a-fA-F]{3,8}$/.test(value)) continue;
     const key = value.toLowerCase();
     const existing = map.get(key);
-    // prefer a semantic token; otherwise keep the first seen.
-    if (!existing || (SEMANTIC_RE.test(path) && !SEMANTIC_RE.test(existing))) {
+    // Advice: prefer a semantic role. Rendering-preserving rewrite: prefer the
+    // primitive (first seen — primitives are declared first), since a role that
+    // merely happens to be constant today is still the wrong thing to bind to.
+    if (!existing || (!invariantOnly && SEMANTIC_RE.test(path) && !SEMANTIC_RE.test(existing))) {
       map.set(key, path);
     }
   }
@@ -87,8 +98,16 @@ export interface SuggestFixResult {
   description: string;
 }
 
+export interface SuggestFixOptions {
+  /**
+   * Only propose a color token that has the same value in EVERY mode, so the
+   * replacement cannot change how anything renders. Used by auto-fix.
+   */
+  preserveRendering?: boolean;
+}
+
 /** Return a fix suggestion for a finding. */
-export function suggestFix(finding: Finding, theme: ThemeDefinition): SuggestFixResult {
+export function suggestFix(finding: Finding, theme: ThemeDefinition, opts: SuggestFixOptions = {}): SuggestFixResult {
   switch (finding.ruleId) {
     case "no-raw-color": {
       const hex = finding.message.match(/#[0-9a-fA-F]{3,8}\b/)?.[0];
@@ -99,7 +118,7 @@ export function suggestFix(finding: Finding, theme: ThemeDefinition): SuggestFix
           description: "Raw color uses rgb()/hsl(); replace with a var(--token).",
         };
       }
-      const map = buildReverseColorMap(theme);
+      const map = buildReverseColorMap(theme, opts.preserveRendering === true);
       const path = map.get(normalizeHex(hex));
       if (path) {
         const ref = `var(${cssVarName(path)})`;
@@ -137,7 +156,7 @@ export function suggestFix(finding: Finding, theme: ThemeDefinition): SuggestFix
           ruleId: finding.ruleId,
           fixable: true,
           replacement: ref,
-          description: `Replace '${raw[0]}' with ${ref} (token ${exact.path}).`,
+          description: `Replace ${raw[0]} with ${ref} (token ${exact.path}).`,
         };
       }
       const nearest = [...scale].sort((a, b) => Math.abs(a.px - px) - Math.abs(b.px - px))[0];
@@ -145,8 +164,8 @@ export function suggestFix(finding: Finding, theme: ThemeDefinition): SuggestFix
         ruleId: finding.ruleId,
         fixable: false,
         description: nearest
-          ? `'${raw[0]}' is off-scale. Nearest token: var(${cssVarName(nearest.path)}) (${nearest.px}px) — pick it, or add a token.`
-          : `'${raw[0]}' has no matching token under ${prefix}.*.`,
+          ? `${raw[0]} is off-scale. Nearest token: var(${cssVarName(nearest.path)}) (${nearest.px}px) — pick it, or add a token.`
+          : `${raw[0]} has no matching token under ${prefix}.*.`,
       };
     }
     case "no-raw-shadow":

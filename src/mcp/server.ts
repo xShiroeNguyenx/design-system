@@ -5,7 +5,7 @@
  * This is the "suggestion" surface: an AI calls `get_contract` while generating
  * code. It MUST stay thin — all logic lives in `engine/`.
  *
- * Surface: 11 tools (typed output + behaviour annotations), read-only resources
+ * Surface: 13 tools (typed output + behaviour annotations), read-only resources
  * for the contract / tokens / rules / components, and two prompts.
  *
  * Active theme: `--theme <dir>` on the server command, else `DSMCP_THEME`, else
@@ -31,6 +31,8 @@ import {
   validateCode,
   validateProject,
   suggestFix,
+  fixFiles,
+  exportDtcg,
   importTheme,
   registerTheme,
   resolveTheme,
@@ -355,29 +357,111 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
+    "fix_code",
+    {
+      title: "Apply the deterministic fixes",
+      description:
+        "Return the given code with every DETERMINISTIC fix applied: a raw color that equals a " +
+        "mode-invariant token, an on-scale spacing / radius / font-size, a `.dark` selector. Nothing is " +
+        "written to disk. Findings that need a decision (off-scale values, rgb() colors, shadows, missing " +
+        "states) are left in `after` — fix those yourself, then validate again.",
+      inputSchema: {
+        stack: z.enum(STACKS).default("css-vars").describe("Target stack."),
+        code: z.string().optional().describe("Inline source to fix."),
+        path: z.string().optional().describe("Filename hint for `code` (e.g. 'app.css', 'Card.tsx')."),
+        files: z
+          .array(z.object({ path: z.string(), content: z.string() }))
+          .optional()
+          .describe("Multiple in-memory files to fix."),
+      },
+      outputSchema: {
+        appliedCount: z.number(),
+        files: z.array(
+          z.object({
+            path: z.string(),
+            content: z.string().describe("The fixed source."),
+            applied: z.array(
+              z.object({ ruleId: z.string(), line: z.number(), before: z.string(), after: z.string() })
+            ),
+          })
+        ),
+        before: z.object(reportShape),
+        after: z.object(reportShape).describe("What is still wrong after the automatic fixes."),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ stack, code, path, files }) =>
+      guarded(() => {
+        const input = files ? [...files] : [];
+        if (code !== undefined) input.push({ path: path ?? "snippet.css", content: code });
+        return result(fixFiles(input, { stack: stack as Stack, theme: source().theme }));
+      })
+  );
+
+  server.registerTool(
     "import_theme",
     {
-      title: "Import a theme from CSS or tailwind.config",
+      title: "Import a theme from CSS, Tailwind, DTCG or Figma",
       description:
         "Normalize an external source to DTCG and REPORT gaps (missing modes, WCAG AA contrast). " +
-        "Accepts CSS (`:root`/`[data-theme]` vars) or a parsed tailwind.config object. " +
+        "Accepts CSS (`:root`/`[data-theme]` vars), a parsed tailwind.config object, standard DTCG JSON " +
+        "(one document, or one per mode), or a Figma local-variables REST payload. " +
         "Does not fail on gaps — it reports them. Nothing is written to disk.",
       inputSchema: {
-        format: z.enum(["css", "tailwind"]).describe("Source format."),
+        format: z.enum(["css", "tailwind", "dtcg", "figma"]).describe("Source format."),
         source: z.string().optional().describe("CSS text (format=css)."),
         config: z.record(z.string(), z.unknown()).optional().describe("Parsed tailwind.config (format=tailwind)."),
+        data: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("format=dtcg: a DTCG document. format=figma: the GET /v1/files/:key/variables/local response."),
+        modes: z
+          .record(z.string(), z.record(z.string(), z.unknown()))
+          .optional()
+          .describe("format=dtcg only: one DTCG document per mode, e.g. { light: {...}, dark: {...} }."),
         name: z.string().optional().describe("Name for the imported theme."),
       },
       annotations: READ_ONLY,
     },
-    async ({ format, source: css, config, name }) =>
-      guarded(() =>
-        result(
-          format === "css"
-            ? importTheme({ format: "css", source: css ?? "", name })
-            : importTheme({ format: "tailwind", config: config ?? {}, name })
-        )
-      )
+    async ({ format, source: css, config, data, modes, name }) =>
+      guarded(() => {
+        switch (format) {
+          case "css":
+            return result(importTheme({ format: "css", source: css ?? "", name }));
+          case "tailwind":
+            return result(importTheme({ format: "tailwind", config: config ?? {}, name }));
+          case "dtcg":
+            return result(importTheme({ format: "dtcg", document: data, modes, name }));
+          case "figma":
+            return result(importTheme({ format: "figma", data, name }));
+        }
+      })
+  );
+
+  server.registerTool(
+    "export_tokens",
+    {
+      title: "Export the theme as DTCG JSON",
+      description:
+        "Return the active theme as standard DTCG (Design Tokens Community Group) JSON, one document per " +
+        "mode — readable by Style Dictionary, Tokens Studio and Figma token plugins. Derived colors are " +
+        "written as hex. Nothing is written to disk.",
+      inputSchema: {
+        modes: z.array(z.string()).optional().describe("Modes to export. Defaults to all."),
+        resolved: z.boolean().default(false).describe("Replace {aliases} with their final values."),
+      },
+      outputSchema: {
+        theme: z.string(),
+        files: z.array(z.object({ path: z.string(), content: z.string() })),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ modes, resolved }) =>
+      guarded(() => {
+        const { theme } = source();
+        const files = exportDtcg(theme, { modes, resolved }).map((f) => ({ path: f.path, content: f.content }));
+        return result({ theme: theme.name, files });
+      })
   );
 
   server.registerTool(

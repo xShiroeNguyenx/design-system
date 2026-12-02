@@ -22,6 +22,7 @@
 
 import postcss, { Declaration, ChildNode } from "postcss";
 import { Finding, SourceFile } from "./types.js";
+import { cssTemplates, inlineStyleDecls, isScript } from "./jsx-scan.js";
 
 export type RawValueRuleId = "no-raw-spacing" | "no-raw-radius" | "no-raw-shadow" | "no-raw-font";
 
@@ -155,6 +156,27 @@ function lineOf(content: string, index: number): number {
 export function checkRawValues(file: SourceFile): Finding[] {
   const { path, content } = file;
   if (path.endsWith(".css")) return scanCss(content, path, 0);
+
+  // JS / JSX / TSX: CSS-in-JS templates + literal entries of style={{…}} objects.
+  if (isScript(path)) {
+    const out: Finding[] = [];
+    for (const t of cssTemplates(content)) {
+      out.push(...scanCss(`.dsmcp-template{${t.css}}`, path, t.line - 1));
+    }
+    for (const d of inlineStyleDecls(content)) {
+      for (const hit of classifyDeclaration(d.prop, d.value)) {
+        out.push({
+          ruleId: hit.ruleId,
+          severity: "warning",
+          file: path,
+          line: d.line,
+          snippet: d.snippet,
+          message: hit.message,
+        });
+      }
+    }
+    return out;
+  }
   if (!MARKUP_EXT.some((e) => path.endsWith(e))) return [];
 
   const findings: Finding[] = [];

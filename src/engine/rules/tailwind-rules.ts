@@ -13,6 +13,7 @@
  */
 
 import { Finding, SourceFile } from "./types.js";
+import { classValues, hasSpread, openTags } from "./jsx-scan.js";
 
 const MARKUP_EXT = [".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro"];
 const IGNORE_RE = /dsmcp-ignore\s+interactive-completeness/;
@@ -33,16 +34,12 @@ function lineOf(content: string, index: number): number {
   return line;
 }
 
-/** Each class/className attribute occurrence: its value + start index. */
-function classAttrs(content: string): Array<{ value: string; index: number }> {
-  const out: Array<{ value: string; index: number }> = [];
-  const re = /(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*[`"']([^`"']*)[`"']\s*\})/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(content))) {
-    out.push({ value: m[1] ?? m[2] ?? m[3] ?? "", index: m.index });
-  }
-  return out;
-}
+/**
+ * Each class/className attribute: the classes visible as literals + its index.
+ * Covers `class="…"`, `className="…"`, `className={"…"}` and literals inside
+ * `className={cn("…", cond && "…")}` (see jsx-scan.ts).
+ */
+const classAttrs = classValues;
 
 /** no-raw-class across markup files. */
 export function checkNoRawClass(files: SourceFile[]): Finding[] {
@@ -95,18 +92,22 @@ function variantsIn(classValue: string): Set<string> {
 /** interactive-completeness for Tailwind markup (variant-prefix coverage). */
 export function checkTailwindInteractive(files: SourceFile[]): Finding[] {
   const findings: Finding[] = [];
-  // <tag ...> capturing tag name + attributes up to the closing '>'.
-  const tagRe = /<(button|a|input|select|textarea)\b([^>]*)>/gi;
   for (const f of files) {
     if (!isMarkup(f.path)) continue;
-    let m: RegExpExecArray | null;
-    while ((m = tagRe.exec(f.content))) {
-      const type = ELEMENT_TYPE[m[1].toLowerCase()];
-      const attrs = m[2];
+    // Brace/string-aware tag scan: `onClick={() => go()}` must not end the tag.
+    for (const tag of openTags(f.content, Object.keys(ELEMENT_TYPE))) {
+      const m = { 1: tag.name, index: tag.index };
+      const type = ELEMENT_TYPE[tag.name.toLowerCase()];
+      const attrs = tag.attrs;
+      if (/type\s*=\s*["']hidden["']/.test(attrs)) continue; // never rendered, never interactive
       // ignore via a comment immediately before the tag
       const before = f.content.slice(Math.max(0, m.index - 120), m.index);
       if (IGNORE_RE.test(before)) continue;
-      const cls = classAttrs(`<x ${attrs}>`)[0]?.value ?? "";
+      const attr = classAttrs(` ${attrs}`)[0];
+      // Only judge what is fully visible: a class list built from a variable or a
+      // condition, or props forwarded with {...rest}, may carry the variants.
+      if (attr ? !attr.static : hasSpread(attrs)) continue;
+      const cls = attr?.value ?? "";
       const present = variantsIn(cls);
       const missing = REQUIRED_VARIANTS[type].filter((s) => !present.has(s));
       if (missing.length) {

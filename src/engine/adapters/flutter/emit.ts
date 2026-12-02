@@ -13,6 +13,7 @@
 import { ModeName, ThemeDefinition } from "../../tokens/types.js";
 import { createContext, resolveToken } from "../../tokens/resolver.js";
 import { modeBrightness } from "../../tokens/brightness.js";
+import { getComponentSpec, listComponentNames } from "../../components/specs.js";
 
 /** CSS hex (#rgb/#rrggbb/#rrggbbaa) -> Dart `Color(0xAARRGGBB)`. */
 export function hexToDartColor(input: string): string {
@@ -63,8 +64,33 @@ export function emitFlutterTheme(theme: ThemeDefinition, modes: ModeName[], defa
     })
     .join("\n\n");
 
+  // Status colors are not Material ColorScheme roles, so they ride on a
+  // ThemeExtension — emitted only when the theme defines every status token.
+  const statusByMode = new Map<ModeName, string[]>();
+  for (const mode of modes) {
+    try {
+      statusByMode.set(
+        mode,
+        STATUS_ROLES.map(([param, path]) => `${param}: ${hexToDartColor(String(resolveToken(path, mode, ctx)))}`)
+      );
+    } catch {
+      statusByMode.clear();
+      break;
+    }
+  }
+  const hasStatus = statusByMode.size === modes.length;
+
+  const statusConsts = hasStatus
+    ? modes
+        .map((mode) => `const StatusColors _status_${ident(mode)} = StatusColors(\n  ${statusByMode.get(mode)!.join(",\n  ")},\n);`)
+        .join("\n\n")
+    : "";
+
   const entries = modes
-    .map((mode) => `  '${mode}': ThemeData(useMaterial3: true, colorScheme: _scheme_${ident(mode)}()),`)
+    .map((mode) => {
+      const ext = hasStatus ? `, extensions: const <ThemeExtension<dynamic>>[_status_${ident(mode)}]` : "";
+      return `  '${mode}': ThemeData(useMaterial3: true, colorScheme: _scheme_${ident(mode)}()${ext}),`;
+    })
     .join("\n");
 
   return `// dsmcp:generated — Color() literals are allowed in this theme source. DO NOT EDIT BY HAND.
@@ -74,11 +100,68 @@ const List<String> appModes = ${JSON.stringify(modes)};
 const String defaultMode = '${defaultMode}';
 
 ${schemes}
-
+${hasStatus ? `\n${STATUS_COLORS_CLASS}\n${statusConsts}\n` : ""}
 final Map<String, ThemeData> appThemes = {
 ${entries}
 };
 `;
+}
+
+const STATUS_ROLES: Array<[dartParam: string, tokenPath: string]> = [
+  ["success", "color.status.success.bg"],
+  ["onSuccess", "color.status.success.fg"],
+  ["warning", "color.status.warning.bg"],
+  ["onWarning", "color.status.warning.fg"],
+  ["info", "color.status.info.bg"],
+  ["onInfo", "color.status.info.fg"],
+];
+
+const STATUS_FIELDS = STATUS_ROLES.map(([p]) => p);
+
+/** The ThemeExtension carrying status colors (danger is ColorScheme.error). */
+const STATUS_COLORS_CLASS = `/// Status colors — not part of Material's ColorScheme (danger is colorScheme.error).
+/// Read with: Theme.of(context).extension<StatusColors>()!
+@immutable
+class StatusColors extends ThemeExtension<StatusColors> {
+  const StatusColors({
+${STATUS_FIELDS.map((f) => `    required this.${f},`).join("\n")}
+  });
+
+${STATUS_FIELDS.map((f) => `  final Color ${f};`).join("\n")}
+
+  @override
+  StatusColors copyWith({
+${STATUS_FIELDS.map((f) => `    Color? ${f},`).join("\n")}
+  }) {
+    return StatusColors(
+${STATUS_FIELDS.map((f) => `      ${f}: ${f} ?? this.${f},`).join("\n")}
+    );
+  }
+
+  @override
+  StatusColors lerp(ThemeExtension<StatusColors>? other, double t) {
+    if (other is! StatusColors) return this;
+    return StatusColors(
+${STATUS_FIELDS.map((f) => `      ${f}: Color.lerp(${f}, other.${f}, t)!,`).join("\n")}
+    );
+  }
+}
+`;
+
+/** Governed Flutter blueprints as a copy-ready markdown doc (COMPONENTS.md). */
+export function emitFlutterComponentsDoc(): string {
+  const parts = [
+    "# Governed components (Flutter)\n",
+    "Copy these — they read colors from `Theme.of(context)` (the generated `appThemes`) and never hardcode one.",
+    "Status colors come from the generated `StatusColors` extension.\n",
+  ];
+  for (const name of listComponentNames()) {
+    const res = getComponentSpec(name, "flutter");
+    if (res.ok && res.spec.code.flutter) {
+      parts.push(`## ${name}\n\n\`\`\`dart\n${res.spec.code.flutter}\n\`\`\``);
+    }
+  }
+  return parts.join("\n") + "\n";
 }
 
 /** Emit the N-mode controller (lib/theme/theme_controller.dart). */

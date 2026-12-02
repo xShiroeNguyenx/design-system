@@ -2,6 +2,78 @@
 
 All notable changes to `@shiroe_nguyen/dsmcp`.
 
+## 0.3.0
+
+### Added
+
+- **`dsmcp fix [path]`** (and the MCP tool **`fix_code`**) applies the fixes that
+  have exactly one right answer: a raw color equal to a token with that value in
+  every mode, an on-scale spacing / radius / font-size, a `.dark` selector.
+  `--dry-run` prints the changes without writing. Off-scale values, `rgb()`
+  colors, hand-written shadows and missing states are left in the report.
+- **JSX / TSX and CSS-in-JS are scanned.** The css-vars rules now read
+  `style={{ … }}` objects and `styled.x` / `styled(X)` / `css` /
+  `createGlobalStyle` / `keyframes` templates in `.jsx`, `.tsx`, `.js`, `.ts`.
+  `interactive-completeness` checks `styled.button` / `a` / `input` / `select` /
+  `textarea` templates for their `&:hover`-style states.
+- **Tailwind and Flutter blueprints for every component** (13 × 4 stacks). The
+  Flutter scaffold adds a `StatusColors` ThemeExtension and a `COMPONENTS.md`.
+- **Figma and DTCG.** `dsmcp import --from figma` reads a Figma local-variables
+  payload (`--file variables.json`, or `--figma-file <key>` with the token in
+  `FIGMA_TOKEN`); `--from dtcg` reads standard DTCG JSON (one document, or one
+  per mode; Tokens Studio keys and 2025 object values accepted). `--out <dir>`
+  saves any import as a theme directory you can activate.
+  `dsmcp export --out <dir>` (MCP: `export_tokens`) writes the theme as
+  standard DTCG, one file per mode, for Style Dictionary / Tokens Studio.
+- **CI reporting.** `validate` / `report` take `--format sarif | github |
+  markdown | json` and `--output <file>`. `--baseline <report.json>` judges a
+  run by what it adds: only NEW errors fail, so a legacy project can adopt the
+  gate. The scaffolded GitHub workflow now annotates the PR and writes a summary.
+- **Three rules**: `focus-indicator` (an outline removed with nothing in its
+  place — CSS and Tailwind `outline-none`), `target-size` (a button or form
+  control under 24×24px, WCAG 2.5.8), `interactive-completeness-dart` (a tappable
+  `GestureDetector`, or ink feedback switched off).
+- **Contrast for interactive states.** Derived colors (`color-mix()`) are now
+  evaluated, so `contrast-aa` checks the label on hover and active fills, and
+  the focus ring against the page (3:1).
+
+### Changed
+
+- Tailwind rules read class lists inside `cn()` / `clsx()` / `classNames()` /
+  `twMerge()`, and no longer mis-read a tag whose attributes contain `=>` or `>`.
+- Tailwind `interactive-completeness` only judges an element whose class list
+  is fully visible: one built from a variable or condition, or a tag with
+  `{...props}`, is skipped instead of reported.
+- `suggest_fix` passes through a rule's own hint instead of answering
+  "No suggestion available".
+
+### Fixed
+
+- **Default theme: hovered / pressed buttons lost AA contrast in most dark modes**
+  (the fill was lightened under a white label). The new state-contrast check
+  found it; hover and active now darken the fill, except in `future` and `aurora`
+  where the label is dark. Every state passes AA in all 18 modes.
+- The governed checkbox was 20px; it is now 24px (the `target-size` minimum).
+- `single-mode-strategy` reported the line before the `.dark` selector.
+- A tag name mentioned inside an HTML or JS comment was checked as markup.
+
+### Upgrade notes
+
+- A project that styles with styled-components / Emotion or inline style objects
+  will see findings it did not see before — that code was not scanned until now.
+  `dsmcp fix --dry-run` shows how many are mechanical.
+- Not scanned: Vue `:style` bindings, object-syntax CSS-in-JS
+  (`styled.div({ … })`, `sx={{ … }}`), and class lists assembled at runtime.
+- Auto-fix replaces a color with a *primitive* token (`var(--color-blue-500)`) so
+  rendering cannot change; moving it to a semantic role is still your call.
+- The generated Flutter code is structurally checked, not compiled.
+- `focus-indicator` is an error rule: CSS that removes a focus outline on a
+  `:focus` selector now fails `validate`. Use `--baseline` to adopt gradually.
+- A custom theme's hover / active colors are now contrast-checked; `dsmcp doctor`
+  reports any that fail.
+- The Figma REST path could only be tested against a local stand-in server, not
+  the real API (it needs an Enterprise plan). File-based import is fully tested.
+
 ## 0.2.0
 
 ### Added

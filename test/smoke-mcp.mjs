@@ -138,12 +138,44 @@ must(/get_contract/.test(client.getInstructions() ?? ""), "server instructions m
 console.log(`server identity OK — v${pkgVersion}, instructions present`);
 
 // every tool declares behaviour annotations; the two writers are not read-only
-must(names.length === 11, `expected 11 tools, got ${names.length}`);
+must(names.length === 13, `expected 13 tools, got ${names.length}`);
 for (const t of tools.tools) must(t.annotations && typeof t.annotations.readOnlyHint === "boolean", `${t.name}: no annotations`);
 const writers = tools.tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name).sort().join(",");
 must(writers === "generate_demo,scaffold_theme", `unexpected non-read-only tools: ${writers}`);
 must(tools.tools.find((t) => t.name === "validate_code").outputSchema, "validate_code has no outputSchema");
-console.log("annotations OK — 9 read-only tools, 2 writers; typed output declared");
+console.log("annotations OK — 11 read-only tools, 2 writers; typed output declared");
+
+// export_tokens: standard DTCG, one document per mode, derived colors as hex
+const ex = await client.callTool({ name: "export_tokens", arguments: { modes: ["light", "sakura"] } });
+must(ex.structuredContent.files.length === 3, `export_tokens files = ${ex.structuredContent.files.length}, want 3`);
+const exSakura = JSON.parse(ex.structuredContent.files.find((f) => f.path === "tokens.sakura.json").content);
+must(/^#[0-9a-f]{6}$/.test(exSakura.color.action.primary.hover.$value), "export_tokens left a derived color unevaluated");
+// ...and it imports straight back
+const reimport = await client.callTool({ name: "import_theme", arguments: { format: "dtcg", modes: { light: JSON.parse(ex.structuredContent.files[0].content), sakura: exSakura } } });
+must(JSON.parse(reimport.content[0].text).theme.modes.length === 2, "import_theme(dtcg) did not rebuild two modes");
+// Figma variables payload
+const figPayload = JSON.parse(readFileSync("test/fixtures/import/figma-variables.json", "utf8"));
+const figImport = JSON.parse((await client.callTool({ name: "import_theme", arguments: { format: "figma", data: figPayload } })).content[0].text);
+must(figImport.theme.modes.length === 2 && figImport.gaps.some((g) => /BOOLEAN/.test(g)), "import_theme(figma) wrong result");
+console.log("export_tokens / import_theme OK — DTCG round-trip + Figma variables");
+
+// fix_code: deterministic fixes only, returned (not written), with what is left
+const fc = await client.callTool({
+  name: "fix_code",
+  arguments: { stack: "css-vars", path: "Card.tsx", code: 'const A = styled.div`\n  color: #3b82f6;\n  padding: 8px 18px;\n`;' },
+});
+must(fc.structuredContent.appliedCount === 2, `fix_code applied ${fc.structuredContent.appliedCount}, want 2`);
+must(fc.structuredContent.files[0].content.includes("color: var(--color-blue-500);"), "fix_code did not rewrite the color");
+must(fc.structuredContent.files[0].content.includes("padding: var(--space-2) 18px;"), "fix_code touched the off-scale value");
+must(fc.structuredContent.after.warnings === 1 && fc.structuredContent.after.errors === 0, "fix_code `after` should hold the one off-scale warning");
+console.log("fix_code OK — 2 deterministic fixes in a styled-components template, 1 finding left for a decision");
+
+// a Tailwind blueprint for a v0.2 component (was css-vars only)
+const twSwitch = await client.callTool({ name: "get_component_spec", arguments: { name: "switch", stack: "tailwind" } });
+must(twSwitch.structuredContent.stackSupported === true && /checked:bg-action-primary-bg/.test(twSwitch.structuredContent.spec.code.tailwind), "switch has no Tailwind blueprint");
+const flBadge = await client.callTool({ name: "get_component_spec", arguments: { name: "badge", stack: "flutter" } });
+must(flBadge.structuredContent.stackSupported === true && /StatusColors/.test(flBadge.structuredContent.spec.code.flutter), "badge has no Flutter blueprint");
+console.log("blueprints OK — Tailwind + Flutter served for the newer components");
 
 // structured output alongside the text
 must(vc.structuredContent?.errors === 1 && Array.isArray(vc.structuredContent.findings), "validate_code structuredContent missing");

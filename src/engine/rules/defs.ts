@@ -111,6 +111,34 @@ export const RULE_DEFS: RuleDef[] = [
       "Colors.<name> palette in Dart; use Theme.of(context).colorScheme.*.",
     appliesTo: ["flutter"],
   },
+  {
+    id: "focus-indicator",
+    kind: "code",
+    severity: "error",
+    summary:
+      "Never remove the focus outline without a replacement. `outline: none` on a :focus rule (or a " +
+      "Tailwind `outline-none` with no focus-visible: ring/outline) is an error; on a resting selector " +
+      "with no :focus-visible rule restoring it, a warning.",
+    appliesTo: ["css-vars", "vanilla", "tailwind"],
+  },
+  {
+    id: "target-size",
+    kind: "code",
+    severity: "warning",
+    summary:
+      "Buttons and form controls are at least 24×24 CSS px (WCAG 2.5.8). Only literal sizes are " +
+      "checked; links are exempt.",
+    appliesTo: ["css-vars", "vanilla", "tailwind"],
+  },
+  {
+    id: "interactive-completeness-dart",
+    kind: "code",
+    severity: "warning",
+    summary:
+      "No tappable GestureDetector (no hover/focus/pressed feedback, not keyboard-focusable) and no " +
+      "NoSplash / transparent overlayColor on Material controls; use Material controls or InkWell.",
+    appliesTo: ["flutter"],
+  },
 ];
 
 /** Rules declared but not yet enforced. */

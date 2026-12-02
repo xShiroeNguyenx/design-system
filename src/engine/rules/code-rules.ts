@@ -10,6 +10,7 @@
 
 import postcss, { Declaration } from "postcss";
 import { Finding, SourceFile } from "./types.js";
+import { cssTemplates, inlineStyleDecls, isScript } from "./jsx-scan.js";
 
 const HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
 const FUNC_COLOR_RE = /\b(rgba?|hsla?)\s*\(/gi;
@@ -59,6 +60,28 @@ function lineOf(content: string, index: number): number {
 export function checkRawColor(file: SourceFile): Finding[] {
   const { path, content } = file;
   if (path.endsWith(".css")) return scanCss(content, path, 0);
+
+  // JS / JSX / TSX: CSS-in-JS templates + literal entries of style={{…}} objects.
+  if (isScript(path)) {
+    const findings: Finding[] = [];
+    for (const t of cssTemplates(content)) {
+      findings.push(...scanCss(`.dsmcp-template{${t.css}}`, path, t.line - 1));
+    }
+    for (const d of inlineStyleDecls(content)) {
+      if (d.prop.startsWith("--")) continue;
+      for (const raw of rawColorsIn(d.value)) {
+        findings.push({
+          ruleId: "no-raw-color",
+          severity: "error",
+          file: path,
+          line: d.line,
+          snippet: d.snippet,
+          message: `Raw color '${raw}' in inline style '${d.prop}'. Use var(--token) instead.`,
+        });
+      }
+    }
+    return findings;
+  }
 
   // Markup whose <style> blocks / inline styles hold CSS (SFCs included).
   if ([".html", ".htm", ".vue", ".svelte", ".astro"].some((e) => path.endsWith(e))) {
@@ -112,7 +135,9 @@ export function checkSingleModeStrategy(files: SourceFile[]): Finding[] {
     const re = /(^|[\s,>{])\.dark\b/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(f.content))) {
-      darkClassHits.push({ file: f.path, line: lineOf(f.content, m.index) });
+      // m[1] is the leading separator (possibly the previous line's newline):
+      // report the line `.dark` itself is on.
+      darkClassHits.push({ file: f.path, line: lineOf(f.content, m.index + m[1].length) });
     }
   }
 

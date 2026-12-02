@@ -8,6 +8,7 @@
 import { ThemeDefinition } from "../tokens/types.js";
 import { createContext, resolveToken } from "../tokens/resolver.js";
 import { Finding } from "./types.js";
+import { evalColor } from "../tokens/color.js";
 
 /** WCAG AA for normal-size text. */
 export const AA_NORMAL = 4.5;
@@ -38,6 +39,15 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { fg: "color.status.warning.fg", bg: "color.status.warning.bg" },
   { fg: "color.status.info.fg", bg: "color.status.info.bg" },
   { fg: "color.status.danger.fg", bg: "color.status.danger.bg" },
+  // Interactive STATES: the label must stay readable while hovered / pressed.
+  { fg: "color.action.primary.fg", bg: "color.action.primary.hover" },
+  { fg: "color.action.primary.fg", bg: "color.action.primary.active" },
+  { fg: "color.action.secondary.fg", bg: "color.action.secondary.hover" },
+  { fg: "color.action.secondary.fg", bg: "color.action.secondary.active" },
+  { fg: "color.action.danger.fg", bg: "color.action.danger.hover" },
+  { fg: "color.action.danger.fg", bg: "color.action.danger.active" },
+  // Focus ring: a non-text indicator needs 3:1 against the page (WCAG 1.4.11).
+  { fg: "color.focus.ring", bg: "color.bg.default", large: true },
 ];
 
 /** Parse #rgb / #rrggbb / #rrggbbaa into [r,g,b] (0–255); throws otherwise. */
@@ -93,12 +103,11 @@ export function checkContrast(theme: ThemeDefinition): Finding[] {
       } catch {
         continue; // completeness rule reports unresolved tokens
       }
-      let ratio: number;
-      try {
-        ratio = contrastRatio(fgVal, bgVal);
-      } catch {
-        continue; // non-hex value — not a contrast-checkable pair
-      }
+      // Derived colors (color-mix of tokens) are evaluated, not skipped.
+      const fgHex = evalColor(fgVal);
+      const bgHex = evalColor(bgVal);
+      if (!fgHex || !bgHex) continue; // not a color we can know (e.g. translucent)
+      const ratio = contrastRatio(fgHex, bgHex);
       const threshold = pair.large ? AA_LARGE : AA_NORMAL;
       if (ratio < threshold) {
         findings.push({

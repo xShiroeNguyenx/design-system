@@ -34,6 +34,7 @@ import { CONTRAST_PAIRS, AA_LARGE, AA_NORMAL, contrastRatio } from "../rules/con
 import { RULE_DEFS } from "../rules/defs.js";
 import { validateCode } from "../rules/engine.js";
 import { suggestFix } from "../rules/fix.js";
+import { fixFiles } from "../rules/autofix.js";
 import { emitSwitcherJs } from "./switcher.js";
 import { GeneratedFile } from "../util/files.js";
 import { packageVersion } from "../util/version.js";
@@ -250,7 +251,7 @@ function whySection(modes: ModeName[]): string {
     ["pointer", "Interactive completeness", "The flagship rule: every button, link and field must define hover, active, focus-visible and disabled — so no state is forgotten in some mode."],
     ["layers", "Four stacks", "CSS variables, Tailwind, vanilla CSS and Flutter share one token model. Rules are stack-aware, so a Tailwind project is never “passed” by CSS rules."],
     ["import", "Bring your own theme", "Import existing CSS variables or a Tailwind config, or run <code>dsmcp theme-init</code> and edit the JSON. Gaps are reported, not hidden.", true],
-    ["contract", "Fixes, not just findings", "<code>suggest_fix</code> maps a raw color or off-scale length back to the exact token — deterministic where it can be, honest where it cannot.", true],
+    ["contract", "Fixes, not just findings", "<code>dsmcp fix</code> rewrites what has exactly one right answer — a color that equals a token, a length on the scale — and never changes how a pixel renders. The rest is reported, not guessed.", true],
   ];
   const cards = features
     .map(
@@ -298,7 +299,8 @@ function installSection(): string {
   }
 }`;
   const cli = `npx -y ${PKG} scaffold --out . --stack css-vars
-npx -y ${PKG} validate .`;
+npx -y ${PKG} validate .
+npx -y ${PKG} fix . --dry-run`;
   const own = `npx -y ${PKG} theme-init --out ./design/theme
 npx -y ${PKG} doctor`;
   const tabs: Array<[id: string, label: string, body: string]> = [
@@ -406,6 +408,7 @@ const GOVERNED_CSS = `.promo {
 function governanceSection(theme: ThemeDefinition): string {
   const drift = validateCode({ stack: "css-vars", code: DRIFT_CSS, path: "promo.css" });
   const fixed = validateCode({ stack: "css-vars", code: GOVERNED_CSS, path: "promo.css" });
+  const auto = fixFiles([{ path: "promo.css", content: DRIFT_CSS }], { stack: "css-vars", theme });
   const findings = drift.findings
     .map((f) => {
       const fix = suggestFix(f, theme);
@@ -423,7 +426,7 @@ function governanceSection(theme: ThemeDefinition): string {
     id: "governance",
     eyebrow: "Governance in action",
     title: "Drift goes in. Findings come out.",
-    desc: "This is real output: the snippet on the left was run through the validator when this page was generated. Nothing here is mocked.",
+    desc: "This is real output: the snippet on the left was run through the validator and the fixer when this page was generated. Nothing here is mocked.",
     tint: true,
     body: `<div class="gov">
       <div class="gov__col">
@@ -432,7 +435,10 @@ function governanceSection(theme: ThemeDefinition): string {
         <ul class="findings">${findings}</ul>
       </div>
       <div class="gov__col">
-        ${codeBlock("promo.css — the governed version", GOVERNED_CSS)}
+        ${codeBlock(`promo.css — after dsmcp fix (${plural(auto.appliedCount, "automatic fix", "automatic fixes")})`, auto.files[0].content)}
+        ${verdict(auto.after, "dsmcp fix, then validate")}
+        <div class="alert" role="note"><span class="alert__title">It only fixes what cannot be wrong</span>An exact color match or an on-scale length is rewritten; an off-scale value, a hand-written shadow or a missing state needs a decision, so it is left for you (or the model).</div>
+        ${codeBlock("promo.css — finished by hand", GOVERNED_CSS)}
         ${verdict(fixed, "dsmcp validate")}
         <div class="alert alert--info" role="note"><span class="alert__title">Same check, three places</span>The model can run it mid-task (<code>validate_code</code>), you can run it locally (<code>dsmcp validate</code>), and CI runs it on every push.</div>
       </div>

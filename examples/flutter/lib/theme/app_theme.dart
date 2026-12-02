@@ -238,23 +238,238 @@ ColorScheme _scheme_aurora() => const ColorScheme(
       outline: Color(0xFF28335C),
     );
 
+/// Status colors — not part of Material's ColorScheme (danger is colorScheme.error).
+/// Read with: Theme.of(context).extension<StatusColors>()!
+@immutable
+class StatusColors extends ThemeExtension<StatusColors> {
+  const StatusColors({
+    required this.success,
+    required this.onSuccess,
+    required this.warning,
+    required this.onWarning,
+    required this.info,
+    required this.onInfo,
+  });
+
+  final Color success;
+  final Color onSuccess;
+  final Color warning;
+  final Color onWarning;
+  final Color info;
+  final Color onInfo;
+
+  @override
+  StatusColors copyWith({
+    Color? success,
+    Color? onSuccess,
+    Color? warning,
+    Color? onWarning,
+    Color? info,
+    Color? onInfo,
+  }) {
+    return StatusColors(
+      success: success ?? this.success,
+      onSuccess: onSuccess ?? this.onSuccess,
+      warning: warning ?? this.warning,
+      onWarning: onWarning ?? this.onWarning,
+      info: info ?? this.info,
+      onInfo: onInfo ?? this.onInfo,
+    );
+  }
+
+  @override
+  StatusColors lerp(ThemeExtension<StatusColors>? other, double t) {
+    if (other is! StatusColors) return this;
+    return StatusColors(
+      success: Color.lerp(success, other.success, t)!,
+      onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      onWarning: Color.lerp(onWarning, other.onWarning, t)!,
+      info: Color.lerp(info, other.info, t)!,
+      onInfo: Color.lerp(onInfo, other.onInfo, t)!,
+    );
+  }
+}
+
+const StatusColors _status_light = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_dark = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_dim = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_midnight = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_high_contrast_light = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_high_contrast_dark = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_sepia = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_solarized_light = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_solarized_dark = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_nord = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_love = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_future = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_synthwave = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_sakura = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_forest = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_ocean = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_coffee = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
+const StatusColors _status_aurora = StatusColors(
+  success: Color(0xFF15803D),
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309),
+  onWarning: Color(0xFFFFFFFF),
+  info: Color(0xFF1D4ED8),
+  onInfo: Color(0xFFFFFFFF),
+);
+
 final Map<String, ThemeData> appThemes = {
-  'light': ThemeData(useMaterial3: true, colorScheme: _scheme_light()),
-  'dark': ThemeData(useMaterial3: true, colorScheme: _scheme_dark()),
-  'dim': ThemeData(useMaterial3: true, colorScheme: _scheme_dim()),
-  'midnight': ThemeData(useMaterial3: true, colorScheme: _scheme_midnight()),
-  'high-contrast-light': ThemeData(useMaterial3: true, colorScheme: _scheme_high_contrast_light()),
-  'high-contrast-dark': ThemeData(useMaterial3: true, colorScheme: _scheme_high_contrast_dark()),
-  'sepia': ThemeData(useMaterial3: true, colorScheme: _scheme_sepia()),
-  'solarized-light': ThemeData(useMaterial3: true, colorScheme: _scheme_solarized_light()),
-  'solarized-dark': ThemeData(useMaterial3: true, colorScheme: _scheme_solarized_dark()),
-  'nord': ThemeData(useMaterial3: true, colorScheme: _scheme_nord()),
-  'love': ThemeData(useMaterial3: true, colorScheme: _scheme_love()),
-  'future': ThemeData(useMaterial3: true, colorScheme: _scheme_future()),
-  'synthwave': ThemeData(useMaterial3: true, colorScheme: _scheme_synthwave()),
-  'sakura': ThemeData(useMaterial3: true, colorScheme: _scheme_sakura()),
-  'forest': ThemeData(useMaterial3: true, colorScheme: _scheme_forest()),
-  'ocean': ThemeData(useMaterial3: true, colorScheme: _scheme_ocean()),
-  'coffee': ThemeData(useMaterial3: true, colorScheme: _scheme_coffee()),
-  'aurora': ThemeData(useMaterial3: true, colorScheme: _scheme_aurora()),
+  'light': ThemeData(useMaterial3: true, colorScheme: _scheme_light(), extensions: const <ThemeExtension<dynamic>>[_status_light]),
+  'dark': ThemeData(useMaterial3: true, colorScheme: _scheme_dark(), extensions: const <ThemeExtension<dynamic>>[_status_dark]),
+  'dim': ThemeData(useMaterial3: true, colorScheme: _scheme_dim(), extensions: const <ThemeExtension<dynamic>>[_status_dim]),
+  'midnight': ThemeData(useMaterial3: true, colorScheme: _scheme_midnight(), extensions: const <ThemeExtension<dynamic>>[_status_midnight]),
+  'high-contrast-light': ThemeData(useMaterial3: true, colorScheme: _scheme_high_contrast_light(), extensions: const <ThemeExtension<dynamic>>[_status_high_contrast_light]),
+  'high-contrast-dark': ThemeData(useMaterial3: true, colorScheme: _scheme_high_contrast_dark(), extensions: const <ThemeExtension<dynamic>>[_status_high_contrast_dark]),
+  'sepia': ThemeData(useMaterial3: true, colorScheme: _scheme_sepia(), extensions: const <ThemeExtension<dynamic>>[_status_sepia]),
+  'solarized-light': ThemeData(useMaterial3: true, colorScheme: _scheme_solarized_light(), extensions: const <ThemeExtension<dynamic>>[_status_solarized_light]),
+  'solarized-dark': ThemeData(useMaterial3: true, colorScheme: _scheme_solarized_dark(), extensions: const <ThemeExtension<dynamic>>[_status_solarized_dark]),
+  'nord': ThemeData(useMaterial3: true, colorScheme: _scheme_nord(), extensions: const <ThemeExtension<dynamic>>[_status_nord]),
+  'love': ThemeData(useMaterial3: true, colorScheme: _scheme_love(), extensions: const <ThemeExtension<dynamic>>[_status_love]),
+  'future': ThemeData(useMaterial3: true, colorScheme: _scheme_future(), extensions: const <ThemeExtension<dynamic>>[_status_future]),
+  'synthwave': ThemeData(useMaterial3: true, colorScheme: _scheme_synthwave(), extensions: const <ThemeExtension<dynamic>>[_status_synthwave]),
+  'sakura': ThemeData(useMaterial3: true, colorScheme: _scheme_sakura(), extensions: const <ThemeExtension<dynamic>>[_status_sakura]),
+  'forest': ThemeData(useMaterial3: true, colorScheme: _scheme_forest(), extensions: const <ThemeExtension<dynamic>>[_status_forest]),
+  'ocean': ThemeData(useMaterial3: true, colorScheme: _scheme_ocean(), extensions: const <ThemeExtension<dynamic>>[_status_ocean]),
+  'coffee': ThemeData(useMaterial3: true, colorScheme: _scheme_coffee(), extensions: const <ThemeExtension<dynamic>>[_status_coffee]),
+  'aurora': ThemeData(useMaterial3: true, colorScheme: _scheme_aurora(), extensions: const <ThemeExtension<dynamic>>[_status_aurora]),
 };

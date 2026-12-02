@@ -11,6 +11,7 @@
 import { Stack } from "../tokens/types.js";
 import { ComponentSpec, INTERACTIVE_STATES } from "./types.js";
 import { EXTRA_COMPONENT_SPECS } from "./blueprints.js";
+import { FLUTTER_BLUEPRINTS, TAILWIND_BLUEPRINTS } from "./blueprints-stacks.js";
 
 const BUTTON_CSS = `/* Governed button — copy verbatim. States covered in EVERY mode via mode-scoped vars. */
 .btn {
@@ -186,6 +187,15 @@ export const COMPONENT_SPECS: Record<string, ComponentSpec> = {
   },
   ...EXTRA_COMPONENT_SPECS,
 };
+
+// Attach the Tailwind / Flutter blueprints (kept in their own module). A stack
+// already defined inline above (button / input / card on Tailwind) is left as is.
+for (const [stack, blueprints] of [["tailwind", TAILWIND_BLUEPRINTS], ["flutter", FLUTTER_BLUEPRINTS]] as const) {
+  for (const [name, code] of Object.entries(blueprints)) {
+    const spec = COMPONENT_SPECS[name];
+    if (spec && !spec.code[stack]) spec.code[stack] = code;
+  }
+}
 
 export function listComponentNames(): string[] {
   return Object.keys(COMPONENT_SPECS);

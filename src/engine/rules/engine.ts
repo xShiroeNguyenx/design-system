@@ -18,6 +18,7 @@ import { checkInteractiveCompleteness } from "./interactive.js";
 import { checkNoRawClass, checkTailwindInteractive } from "./tailwind-rules.js";
 import { checkRawColorDart } from "./flutter-rules.js";
 import { rawValueDetector } from "./raw-value-rules.js";
+import { checkFocusIndicator, checkInteractiveDart, checkTargetSize } from "./a11y-rules.js";
 import { definedVarNames, emitComponentCss, referencedVarNames } from "../adapters/css-vars/emit.js";
 
 /** mode-completeness: lift resolver diagnostics into findings. */
@@ -79,6 +80,9 @@ const CODE_DETECTORS: Record<string, (files: SourceFile[]) => Finding[]> = {
   "no-raw-class": (files) => checkNoRawClass(files),
   "interactive-completeness-tailwind": (files) => checkTailwindInteractive(files),
   "no-raw-color-dart": (files) => checkRawColorDart(files),
+  "focus-indicator": (files) => checkFocusIndicator(files),
+  "target-size": (files) => checkTargetSize(files),
+  "interactive-completeness-dart": (files) => checkInteractiveDart(files),
 };
 
 /** All applicable code-kind rules for `stack` over a set of files. */
@@ -111,8 +115,16 @@ export function validateCode(input: ValidateCodeInput): ComplianceReport {
   return buildReport(runCodeRules(files, input.stack));
 }
 
-const SCAN_EXT = [".css", ".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro", ".dart"];
+// .js / .ts are scanned for CSS-in-JS templates and style objects only.
+const SCAN_EXT = [".css", ".html", ".htm", ".jsx", ".tsx", ".js", ".ts", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".dart"];
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".husky", ".github", "build", ".dart_tool"]);
+
+/** Every scannable source file under `dir` (paths relative to it, `/`-separated). */
+export function collectProjectFiles(dir: string): SourceFile[] {
+  const files: SourceFile[] = [];
+  collectFiles(dir, dir, files);
+  return files;
+}
 
 function collectFiles(dir: string, root: string, out: SourceFile[]): void {
   for (const entry of readdirSync(dir)) {

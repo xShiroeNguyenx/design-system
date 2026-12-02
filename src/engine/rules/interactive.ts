@@ -26,6 +26,7 @@
 
 import postcss, { Rule, Comment } from "postcss";
 import { Finding, SourceFile } from "./types.js";
+import { cssTemplates, isScript } from "./jsx-scan.js";
 
 type ElementType = "button" | "input" | "link";
 type State = "hover" | "active" | "focus-visible" | "disabled";
@@ -83,6 +84,9 @@ function statesIn(compound: string): Set<State> {
   if (/:disabled/.test(t) || /\[disabled\]/.test(t) || /\[aria-disabled/.test(t)) states.add("disabled");
   return states;
 }
+
+/** Identify the interactive family a compound targets, if any (shared with the a11y rules). */
+export const classifyInteractive = (compound: string) => classify(compound);
 
 /** Identify the interactive family a compound targets, if any. */
 function classify(compound: string): { key: string; type: ElementType } | undefined {
@@ -152,6 +156,40 @@ export function checkInteractiveCompleteness(files: SourceFile[]): Finding[] {
   }
 
   const findings: Finding[] = [];
+
+  // CSS-in-JS: `styled.button`…`` IS a component, so its states must live in
+  // that one template (`&:hover { … }`). Only styled.<real interactive element>
+  // is judged — `styled(Button)` wraps something whose states we cannot see.
+  for (const f of files) {
+    if (!isScript(f.path)) continue;
+    for (const t of cssTemplates(f.content)) {
+      const type = t.element ? ELEMENT_SIGNALS[t.element] : undefined;
+      if (!type || IGNORE_RE.test(t.css)) continue;
+      const states = new Set<State>();
+      try {
+        postcss.parse(`.dsmcp-template{${t.css}}`).walkRules((rule) => {
+          for (const sel of rule.selectors ?? [rule.selector]) for (const s of statesIn(sel)) states.add(s);
+        });
+      } catch {
+        continue; // unparseable template — never guess
+      }
+      const missing = REQUIRED[type].filter((s) => !states.has(s));
+      if (missing.length) {
+        findings.push({
+          ruleId: "interactive-completeness",
+          severity: "error",
+          file: f.path,
+          line: t.line,
+          snippet: t.tag,
+          message: `Interactive ${type} '${t.tag}' is missing state(s): ${missing.join(", ")}. ` +
+            `Define them in the template (they cover every mode via mode-scoped vars).`,
+          suggestedFix: `Add ${missing.map((s) => `&:${s} { … }`).join(", ")} to the template, or put ` +
+            `/* dsmcp-ignore interactive-completeness: <reason> */ inside it if intentional.`,
+        });
+      }
+    }
+  }
+
   for (const fam of families.values()) {
     if (fam.ignored) continue;
     const missing = REQUIRED[fam.type].filter((s) => !fam.states.has(s));
