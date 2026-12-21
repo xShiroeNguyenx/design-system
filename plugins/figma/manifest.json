@@ -1,0 +1,10 @@
+{
+  "name": "dsmcp · Export Variables",
+  "id": "dsmcp-figma-dev",
+  "api": "1.0.0",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "main": "dist/main.js",
+  "ui": "dist/ui.html",
+  "networkAccess": { "allowedDomains": ["none"] }
+}
