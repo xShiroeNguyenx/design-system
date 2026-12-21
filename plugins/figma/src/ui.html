@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  body { margin: 20px; color: var(--figma-color-text, #202124); background: var(--figma-color-bg, white); font: 12px/1.5 Inter, sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: var(--figma-color-text-secondary, #545861); }
+  #status { height: 102px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  footer { display: flex; gap: 8px; margin-top: 12px; }
+  button { font: inherit; color: inherit; border: 1px solid var(--figma-color-border, #ccc); background: transparent; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+  #save { flex: 1; background: var(--figma-color-bg-brand, #006ada); color: white; border: 0; }
+  :disabled { opacity: .5; cursor: default; }
+</style>
+<h1>Export local variables</h1>
+<p>All local collections in one dsmcp file. Nothing is uploaded or changed in Figma.</p>
+<div id="status" role="status"></div>
+<p>Run dsmcp import to check for skipped values, missing aliases and theme errors.</p>
+<footer>
+  <button id="refresh">Refresh</button>
+  <button id="save" disabled>Save JSON</button>
+</footer>
+<script>
+  const statusBox = document.querySelector("#status");
+  const refresh = document.querySelector("#refresh");
+  const save = document.querySelector("#save");
+  let json;
+  function read() {
+    json = undefined;
+    refresh.disabled = save.disabled = true;
+    statusBox.textContent = "Reading variables…";
+    parent.postMessage({ pluginMessage: "read" }, "*");
+  }
+  window.onmessage = (event) => {
+    if (event.source !== parent) return;
+    const message = event.data?.pluginMessage;
+    if (message?.type === "error") {
+      statusBox.textContent = message.message;
+    } else if (message?.type === "snapshot") {
+      json = message.json;
+      const collections = Object.values(JSON.parse(json).meta.variableCollections);
+      statusBox.textContent = message.count
+        ? [message.count + " variables", ...collections.map(c =>
+            c.name + " · " + c.modes.map(m => m.name).join(", "))].join("\n")
+        : "No local variables. Create a variable, then refresh.";
+      save.disabled = !message.count;
+    } else return;
+    refresh.disabled = false;
+  };
+  refresh.onclick = read;
+  save.onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    link.download = "figma-variables.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  };
+  read();
+</script>
+</html>
